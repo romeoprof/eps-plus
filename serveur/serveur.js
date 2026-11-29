@@ -342,11 +342,32 @@ function fichier(requete, reponse, chemin) {
   createReadStream(complet).pipe(reponse);
 }
 
+/* L'application installée depuis GitHub (vraie app sur Android) peut parler à ce serveur.
+   Seule cette adresse est autorisée, et seulement pour /api/ (jamais la page de gestion). */
+const ORIGINES_AUTORISEES = ['https://romeoprof.github.io'];
+function autoriserApp(requete, reponse) {
+  const origine = requete.headers.origin;
+  if (!ORIGINES_AUTORISEES.includes(origine)) return false;
+  reponse.setHeader('Access-Control-Allow-Origin', origine);
+  reponse.setHeader('Vary', 'Origin');
+  return true;
+}
+
 /* Le config.json demandé par l'ancienne version de l'application vient du serveur. */
 async function traiter(requete, reponse) {
   const chemin = new URL(requete.url, 'https://local').pathname;
   try {
     if (chemin.startsWith('/api/admin/')) return await admin(requete, reponse, chemin);
+    if (chemin.startsWith('/api/') && autoriserApp(requete, reponse) && requete.method === 'OPTIONS') {
+      /* Question préalable du navigateur ; « Private-Network » : une page internet parle au réseau local. */
+      reponse.writeHead(204, {
+        'Access-Control-Allow-Methods': 'GET, POST, PUT',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+        'Access-Control-Allow-Private-Network': 'true',
+        'Access-Control-Max-Age': '600',
+      });
+      return reponse.end();
+    }
     if (chemin === '/admin' || chemin === '/admin/') {
       if (!depuisCePc(requete)) {
         reponse.writeHead(404, ENTETES_SECURITE);
