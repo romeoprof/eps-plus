@@ -22,7 +22,7 @@ import { ONGLETS_CIRQUE, vueCirque } from './cirque/ecran.js';
 import { vueVideolaps } from './utilitaires/videolaps.js';
 import { vueTournois } from './tournoi/ecran.js';
 import { vueMultitimer } from './utilitaires/multitimer.js';
-import { chargerListe, connecterEnseignant, deconnecterServeur, demarrerSynchro, pastilleServeur, recupererTout, serveur } from './reseau/serveur.js';
+import { chargerListe, connecterEnseignant, deconnecterServeur, demarrerSynchro, lireConfiguration, pastilleServeur, recupererTout, serveur } from './reseau/serveur.js';
 import { remplacerListe } from './champ4/donnees/doublons.js';
 import './noyau/apple.js'; // essai de design « Apple » (Handball seulement)
 
@@ -58,9 +58,14 @@ function ecranDeReprise() {
 async function mettreAJour() {
   if (!navigator.onLine) return notifier('Pas de connexion internet');
   try {
-    const reponse = await fetch('config.json', { cache: 'no-store' });
-    if (reponse.ok) {
-      const config = await reponse.json();
+    /* La configuration publiée sur le serveur de l'établissement s'il y en a une ; sinon celle du site. */
+    const duServeur = serveur.disponible ? await lireConfiguration().catch(() => null) : null;
+    const config = duServeur?.version
+      ? duServeur
+      : await fetch('config.json', { cache: 'no-store' })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null);
+    if (config) {
       if (config.version && config.version !== etat.configVersion) {
         Object.assign(etat.reglages, config.reglages);
         if (config.reglages?.demifond) oublierChoixCourse();

@@ -16,6 +16,22 @@ export function avecSigne(nombre) {
 }
 export const lireNombre =(texte) => parseFloat(String(texte).replace(',', '.'));
 
+/* Adresse du serveur tapée par l'enseignant : « 192.168.1.96 » → « https://192.168.1.96:8443/ ».
+   Renvoie null si ce n'est pas une adresse. */
+export function normaliserAdresse(texte) {
+  let a = String(texte ?? '').trim();
+  if (!a || /\s/.test(a)) return null;
+  if (!/^https?:\/\//i.test(a)) a = `https://${a}`;
+  try {
+    const url = new URL(a);
+    if (!url.hostname || url.username || url.password) return null;
+    if (url.protocol === 'https:' && !url.port) url.port = '8443';
+    return `${url.protocol}//${url.host}/`;
+  } catch {
+    return null;
+  }
+}
+
 export const formatChrono = (secondes) =>
   `${String(Math.floor(secondes / 60)).padStart(2, '0')}:${String(Math.floor(secondes % 60)).padStart(2, '0')}`;
 

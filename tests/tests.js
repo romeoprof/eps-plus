@@ -41,7 +41,7 @@ import {
   vitesseCible,
   zoneDe,
 } from '../src/demifond/calculs.js';
-import { empreinte } from '../src/noyau/outils.js';
+import { empreinte, normaliserAdresse } from '../src/noyau/outils.js';
 import { attribuerCodes, changerCode, codeValide } from '../src/noyau/espace.js';
 import { reparerDoublons, remplacerListe } from '../src/champ4/donnees/doublons.js';
 import { cumulEquipe, rencontresObservees } from '../src/champ4/calculs/stats.js';
@@ -1039,6 +1039,14 @@ test('Vidéo laps : l’image montrée est celle filmée « écart » secondes p
   egal(remplissage(images, 3000, 6), 0.5);
   egal(aRetirer(images, 5000, 2, 1), 2); // on garde à partir de 2 s
   egal([bornerEcart(-3), bornerEcart(7.3), bornerEcart(99), bornerEcart('abc')], [0, 7.5, 30, 0]);
+});
+
+test('Serveur : l’adresse tapée par l’enseignant est complétée', () => {
+  egal(normaliserAdresse('192.168.1.96'), 'https://192.168.1.96:8443/');
+  egal(normaliserAdresse(' https://192.168.1.96:8443/ '), 'https://192.168.1.96:8443/');
+  egal(normaliserAdresse('pc-prof-12:9000/eps'), 'https://pc-prof-12:9000/');
+  egal(normaliserAdresse('http://192.168.1.96:8080'), 'http://192.168.1.96:8080/');
+  egal([normaliserAdresse(''), normaliserAdresse('https://'), normaliserAdresse('a b')], [null, null, null]);
 });
 
 test('Multi-timer : chrono avec pause, affichage, intervalles et compte à rebours', () => {

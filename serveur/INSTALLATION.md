@@ -22,15 +22,19 @@ Le serveur est un PC Windows de l'établissement, allumé pendant les cours. Il 
 7. **Sur chaque tablette** (une seule fois) : copier `eps-plus-autorite.cer` (clé USB, Drive, e-mail) puis :
    - Android : Paramètres → Sécurité → Chiffrement et identifiants → Installer un certificat → **Certificat CA** → choisir le fichier.
    - iPad : ouvrir le fichier → Réglages → Profil téléchargé → Installer ; puis Réglages → Général → Informations → Réglages des certificats → activer « EPS Plus Autorite locale ».
-8. **Ouvrir l'application** dans Chrome (Android) ou Safari (iPad) à l'adresse affichée par le serveur, puis menu → « Ajouter à l'écran d'accueil ».
+8. **Sur chaque tablette, l'application installée depuis internet** (https://romeoprof.github.io/eps-plus/, menu → « Installer l'application ») : Espace enseignant → Serveur et échanges → « Adresse du serveur sur cette tablette » → taper l'adresse affichée par le serveur (par exemple `192.168.1.96`) → « Enregistrer et tester ». La pastille 🖥️ Serveur ✔ apparaît. Si Chrome demande l'accès aux appareils du réseau local, autoriser. À faire une fois par tablette.
+   - Pourquoi pas directement l'adresse du serveur ? Android n'installe pas de vraie application depuis une adresse locale (seulement un raccourci). L'application d'internet, elle, s'installe, marche hors connexion, et envoie ses résultats au serveur dès qu'elle est sur le Wi-Fi de l'établissement.
+   - L'adresse du serveur (`https://192.168.1.96:8443/`) reste utilisable dans Chrome, sans rien régler.
 
 ## Première mise en route
 
 1. Espace enseignant → **Gestion des élèves** : importer le CSV (les codes à 4 chiffres sont créés, à imprimer).
 2. Espace enseignant → **Serveur et échanges** : « Envoyer la liste d'élèves », puis « Publier la configuration ».
-3. Les tablettes chargent la liste seules ; les élèves peuvent s'identifier.
+3. Les tablettes chargent la liste seules (une tablette déjà remplie : Espace élève → Liste des élèves → « Charger la liste depuis le serveur ») ; les élèves peuvent s'identifier. Les tablettes prennent la configuration du serveur avec « ⟳ Mise à jour ».
 
-**Données déjà notées sur la version internet** (romeoprof.github.io) : elles restent sur cette version, car une tablette garde ses données séparément pour chaque adresse. Pour les apporter au serveur : dans la version internet, Échanger les données → QR codes ou fichier, et les lire depuis l'espace enseignant de la version serveur ; ou Bilan → Sauvegarder, puis Bilan → Restaurer sur la tablette enseignant de la version serveur.
+**Données déjà notées** : avec l'application installée depuis internet et l'adresse du serveur réglée (étape 8), rien à faire : les résultats déjà sur la tablette partent seuls au serveur. Seules les données notées dans Chrome à l'adresse du serveur sont à part (une tablette garde ses données séparément pour chaque adresse) : pour les rapatrier, Échanger les données → QR codes ou fichier.
+
+**Côté serveur**, seule l'application de `https://romeoprof.github.io` peut lui envoyer des données depuis une autre adresse (réglage `ORIGINES_AUTORISEES` dans `serveur.js`) ; la page de gestion reste réservée au PC serveur.
 
 ## Au quotidien
 

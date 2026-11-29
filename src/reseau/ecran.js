@@ -2,10 +2,10 @@
 import { etat, sauver } from '../noyau/etat.js';
 import { attribuerCodes, estEnseignant } from '../noyau/espace.js';
 import { declarerActions, notifier, rafraichir } from '../noyau/interface.js';
-import { telecharger } from '../noyau/outils.js';
+import { esc, telecharger } from '../noyau/outils.js';
 import { configurationActuelle } from '../champ4/donnees/export.js';
 import { resumeResultats } from '../champ4/ecrans/recolte.js';
-import { detecter, envoyerListe, envoyerResultats, publierConfiguration, recupererTout, resultatsEnAttente, serveur } from './serveur.js';
+import { adresseApi, changerAdresse, detecter, envoyerListe, envoyerResultats, publierConfiguration, recupererTout, resultatsEnAttente, serveur } from './serveur.js';
 
 const heure = (t) => (t ? new Date(t).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'jamais');
 
@@ -44,21 +44,45 @@ declarerActions({
   },
   'srv-sauvegarde': async () => {
     try {
-      const reponse = await fetch('api/sauvegarde', { headers: { Authorization: `Bearer ${serveur.jeton}` }, cache: 'no-store' });
+      const reponse = await fetch(adresseApi('sauvegarde'), { headers: { Authorization: `Bearer ${serveur.jeton}` }, cache: 'no-store' });
       if (!reponse.ok) throw new Error('Reconnecte-toi à l’espace enseignant.');
       telecharger(`sauvegarde-serveur-eps-${new Date().toISOString().slice(0, 10)}.json`, await reponse.text(), 'application/json');
     } catch (e) {
       notifier(e.message);
     }
   },
+  'srv-adresse': async () => {
+    const champ = document.querySelector('#adresse-serveur');
+    notifier('Recherche du serveur…');
+    const trouve = await changerAdresse(champ?.value || '');
+    if (trouve === null) notifier('Adresse non valable. Exemple : 192.168.1.96');
+    else if (!champ?.value.trim()) notifier('Adresse effacée.');
+    else notifier(trouve ? (serveur.jeton ? 'Serveur trouvé ✔' : 'Serveur trouvé ✔ Change d’espace puis reviens avec ton code pour t’y connecter.') :'Serveur injoignable : vérifie le Wi-Fi, l’adresse, et que le serveur est démarré sur le PC.');
+    rafraichir();
+  },
 });
+
+/* Réglage de l'adresse : une fois par tablette, dans l'espace enseignant (un élève ne peut pas la changer). */
+function reglageAdresse(ouvert) {
+  if (!estEnseignant()) {
+    return etat.adresseServeur ? `<p class="aide">Adresse du serveur : ${esc(etat.adresseServeur)}</p>` : '';
+  }
+  return `<details class="secours" ${ouvert ? 'open' : ''}><summary>Adresse du serveur sur cette tablette</summary>
+      <p class="aide">À régler une fois sur chaque tablette où l'application est installée depuis internet : c'est l'adresse affichée dans la fenêtre du serveur, par exemple 192.168.1.96. Laisse vide pour ne pas utiliser de serveur.</p>
+      <div class="rangee">
+        <input id="adresse-serveur" type="url" inputmode="url" autocomplete="off" placeholder="192.168.1.96" value="${esc(etat.adresseServeur || '')}" aria-label="Adresse du serveur">
+        <button class="btn" data-action="srv-adresse">Enregistrer et tester</button>
+      </div>
+    </details>`;
+}
 
 export function carteServeur() {
   if (!serveur.disponible) {
     return `<div class="carte carte-serveur hors-ligne"><h2 class="carte-titre">🖥️ Serveur de l'établissement</h2>
-      <p><b>${serveur.verifie ? 'Serveur injoignable' : 'Recherche du serveur…'}</b></p>
-      <p class="aide">Les résultats restent sur cette tablette et partiront seuls dès que le serveur sera joignable (Wi-Fi de l'établissement). Ouverte depuis internet, l'application n'a pas de serveur : utilise alors les QR codes ou les fichiers ci-dessous.</p>
-      <button class="btn secondaire" data-action="srv-envoyer">🔄 Réessayer</button></div>`;
+      <p><b>${!serveur.verifie ? 'Recherche du serveur…' : etat.adresseServeur ? 'Serveur injoignable' : 'Aucun serveur réglé sur cette tablette'}</b></p>
+      <p class="aide">Les résultats restent sur cette tablette et partiront seuls dès que le serveur sera joignable (Wi-Fi de l'établissement). Sans serveur, utilise les QR codes ou les fichiers ci-dessous.</p>
+      <button class="btn secondaire" data-action="srv-envoyer">🔄 Réessayer</button>
+      ${reglageAdresse(!etat.adresseServeur)}</div>`;
   }
   const attente = resultatsEnAttente();
   const etatEnvoi = attente
@@ -82,5 +106,6 @@ export function carteServeur() {
       <button class="btn secondaire" data-action="srv-sauvegarde">💾 Sauvegarde du serveur</button>
     </div>
     <p class="aide">La liste envoyée contient le prénom, l'initiale, la classe et l'empreinte du code de chaque élève (jamais le code). Le serveur ne donne à un élève identifié que ses propres résultats.</p>
+    ${reglageAdresse(false)}
   </div>`;
 }

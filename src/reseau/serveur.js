@@ -4,13 +4,19 @@
  *  - les résultats de la tablette partent seuls dès qu'il y a du réseau (sinon ils attendent) ;
  *  - l'enseignant récupère tout et envoie la liste d'élèves et la configuration ;
  *  - un élève identifié récupère son dossier : tout ce qui le concerne, toutes tablettes confondues.
- * Ouverte depuis GitHub (sans serveur), l'application garde les échanges par QR code et fichier.
+ * Le serveur est trouvé de deux façons :
+ *  - l'application est ouverte depuis le serveur (https://192.168.1.96:8443/) : il est à la même adresse ;
+ *  - l'application est installée depuis GitHub (vraie app Android) : elle utilise l'adresse du serveur
+ *    réglée une fois sur la tablette, dans l'espace enseignant (etat.adresseServeur).
+ * Sans serveur joignable, l'application garde les échanges par QR code et fichier.
  */
 import { etat, sauver } from '../noyau/etat.js';
 import { notifier, rafraichir } from '../noyau/interface.js';
+import { normaliserAdresse } from '../noyau/outils.js';
 import { aDesResultats, fusionnerResultats, paquetResultats } from '../champ4/donnees/fusion.js';
 
 export const serveur = {
+  base: '', // '' : même adresse que l'application ; sinon l'adresse réglée, par ex. https://192.168.1.96:8443/
   disponible: false, // le serveur a répondu
   verifie: false, // on a déjà essayé de le joindre
   jeton: null,
@@ -31,11 +37,13 @@ function signature(objet) {
   return `${texte.length}-${h}`;
 }
 
-async function appel(chemin, { methode = 'GET', corps, jeton = serveur.jeton, delai = 8000 } = {}) {
+export const adresseApi = (chemin, base = serveur.base) => `${base}api/${chemin}`;
+
+async function appel(chemin, { methode = 'GET', corps, jeton = serveur.jeton, delai = 8000, base = serveur.base } = {}) {
   const controle = new AbortController();
   const minuteur = setTimeout(() => controle.abort(), delai);
   try {
-    const reponse = await fetch(`api/${chemin}`, {
+    const reponse = await fetch(adresseApi(chemin, base), {
       method: methode,
       cache: 'no-store',
       signal: controle.signal,
@@ -50,16 +58,36 @@ async function appel(chemin, { methode = 'GET', corps, jeton = serveur.jeton, de
   }
 }
 
-/* Le serveur est-il là ? (Sur GitHub, /api n'existe pas : pas de serveur.) */
+/* Le serveur est-il là ? D'abord à la même adresse que l'application (sur GitHub, /api n'existe pas),
+   puis à l'adresse réglée sur la tablette. */
 export async function detecter() {
-  try {
-    const reponse = await appel('etat', { jeton: null, delai: 3000 });
-    serveur.disponible = reponse.serveur === 'EPS +';
-  } catch {
-    serveur.disponible = false;
+  const bases = [''];
+  const reglee = normaliserAdresse(etat.adresseServeur);
+  if (reglee && reglee !== `${location.origin}/`) bases.push(reglee);
+  serveur.disponible = false;
+  for (const base of bases) {
+    try {
+      const reponse = await appel('etat', { jeton: null, delai: 3000, base });
+      if (reponse.serveur === 'EPS +') {
+        if (base !== serveur.base) Object.assign(serveur, { jeton: null, role: null, eleveId: null }); // autre serveur : se reconnecter
+        Object.assign(serveur, { base, disponible: true });
+        break;
+      }
+    } catch {
+      /* pas de serveur ici */
+    }
   }
   serveur.verifie = true;
   return serveur.disponible;
+}
+
+/* Réglage de l'adresse (espace enseignant), puis essai immédiat. */
+export async function changerAdresse(texte) {
+  const adresse = texte.trim() ? normaliserAdresse(texte) : '';
+  if (adresse === null) return null;
+  etat.adresseServeur = adresse;
+  sauver();
+  return detecter();
 }
 
 /* ---------- Envoi automatique des résultats de la tablette ---------- */
@@ -191,6 +219,7 @@ export function demarrerSynchro() {
   setInterval(() => {
     majAttente();
     if (serveur.enAttente) envoyerResultats();
+    else if (!serveur.disponible && etat.adresseServeur) detecter().then(majPastille); // retour sur le Wi-Fi de l'établissement
     else majPastille();
   }, 20000);
   window.addEventListener('online', () => detecter().then(() => envoyerResultats()));
