@@ -3,7 +3,7 @@ import { declarerActions, demander, notifier, rafraichir } from '../../noyau/int
 import { empreinte, esc, uid } from '../../noyau/outils.js';
 import { APSA } from '../contenu/apsa.js';
 import { exporterConfiguration, exporterElevesProteges } from '../donnees/export.js';
-import { identifiantEleve, importerEleves, prenomInitiale } from '../donnees/operations.js';
+import { effacerDonneesJeu, identifiantEleve, importerEleves, prenomInitiale } from '../donnees/operations.js';
 import { aUnDefautChoisi, contratsApsa, criteresApsa, listeEditable } from '../reglages.js';
 import { vueReglagesDemifond } from '../../demifond/ecrans/reglages.js';
 import { vueReglagesCirque } from '../../cirque/reglages.js';
@@ -11,7 +11,7 @@ import { blocImportEleves } from './import-eleves.js';
 import { vueProgression } from './progression.js';
 import { vueEnvoyer, vueRecevoir } from '../../transfert/ecrans.js';
 import { carteServeur } from '../../reseau/ecran.js';
-import { serveur } from '../../reseau/serveur.js';
+import { envoyerResultats, resultatsEnAttente, serveur } from '../../reseau/serveur.js';
 import { attribuerCodes, changerCode } from '../../noyau/espace.js';
 
 const EMPREINTE_PAR_DEFAUT = '74id85';
@@ -272,6 +272,27 @@ declarerActions({
     sauver();
     rafraichir();
   },
+  'ens-effacer-jeu': async () => {
+    /* D'abord, envoyer au serveur ce qui ne l'est pas encore. */
+    if (serveur.disponible && resultatsEnAttente()) await envoyerResultats();
+    const nonEnvoye = resultatsEnAttente();
+    const ok = await demander({
+      titre: 'Effacer toutes les parties de cette tablette ?',
+      texte: `Matchs, équipes, poules, courses, tests VMA, PhotoFinish, tournois et cirque seront effacés de cette tablette. Les élèves, leurs codes et les réglages sont gardés. ${
+        nonEnvoye
+          ? "⚠️ Des résultats n'ont pas été envoyés au serveur : ils seront perdus définitivement."
+          : 'Le serveur garde ce qu’il a déjà reçu.'
+      }`,
+      confirmer: 'Tout effacer',
+      danger: true,
+    });
+    if (!ok) return;
+    const nombre = effacerDonneesJeu(etat);
+    serveur.enAttente = false; // plus rien à envoyer : la pastille se met à jour tout de suite
+    sauver();
+    rafraichir();
+    notifier(`Données de jeu effacées ✔ (${nombre} enregistrement${nombre > 1 ? 's' : ''})`);
+  },
   'ens-code': () => {
     const champ = document.querySelector('#nouveau-code');
     if (champ.value.trim().length < 4) return notifier('Le code doit contenir au moins 4 caractères.');
@@ -487,6 +508,13 @@ const carteCode = () => `
     </div>
   </div>`;
 
+const carteEffacer = () => `
+  <div class="carte"><h2 class="carte-titre">🧹 Effacer les données de jeu</h2>
+    <p class="aide">Efface d'un coup, <b>sur cette tablette seulement</b> : matchs, équipes, poules, courses de demi-fond, tests VMA, temps PhotoFinish, tournois et troupes de cirque.</p>
+    <p class="aide">Gardés : la liste des élèves et leurs codes, les réglages, la configuration et l'adresse du serveur. Le serveur garde tout ce qu'il a déjà reçu, et ne le renvoie pas à cette tablette.</p>
+    <button class="btn danger" data-action="ens-effacer-jeu">🧹 Effacer toutes les parties</button>
+  </div>`;
+
 /* Codes à 4 chiffres des élèves, par classe. */
 function carteCodes() {
   const classes = [...new Set(etat.eleves.map((e) => e.classe))].sort();
@@ -518,6 +546,7 @@ const PAGES = [
   { id: 'progression', icone: '📈', titre: 'Progression des élèves', texte: 'Dossier de chaque élève' },
   { id: 'recevoir', icone: '🔄', titre: 'Serveur et échanges', texte: 'Synchroniser, liste, configuration' },
   { id: 'code', icone: '🔑', titre: "Code d'accès", texte: "Code de l'espace enseignant" },
+  { id: 'effacer', icone: '🧹', titre: 'Effacer les données', texte: 'Toutes les parties de cette tablette' },
 ];
 export const titrePageEnseignant = () => PAGES.find((p) => p.id === pageEnseignant)?.titre || 'Espace enseignant';
 
@@ -562,6 +591,8 @@ export function vueEnseignant() {
         <details class="secours" ${serveur.disponible ? '' : 'open'}><summary>Sans serveur : QR codes et fichiers</summary>${vueRecevoir()}${vueEnvoyer()}</details>`;
     case 'code':
       return `${titre("🔑 Code d'accès")}${carteCode()}`;
+    case 'effacer':
+      return `${titre('🧹 Effacer les données')}${carteEffacer()}`;
     default:
       return vueMenu();
   }

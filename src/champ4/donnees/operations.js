@@ -1,5 +1,36 @@
 /* Opérations sur les données (sans affichage, donc testables). */
 import { masquer } from './masques.js';
+import { etatInitial } from './modele.js';
+
+/* Toutes les parties et données de jeu de cette tablette (matchs, équipes, poules, demi-fond,
+   tests VMA, PhotoFinish, tournois, cirque). Gardés : élèves et codes, réglages, configuration,
+   adresse du serveur, affichage. Ce qui est effacé est masqué : la synchronisation ne le renvoie pas
+   (le serveur, lui, garde tout). Renvoie le nombre d'enregistrements effacés. */
+export function effacerDonneesJeu(etat, maintenant = Date.now()) {
+  const cirque = etat.cirque || {};
+  const nombre =
+    etat.matchs.length + (etat.courses || []).length + (etat.testsVma || []).length + (etat.tempsPf || []).length +
+    (etat.tournois || []).length + (cirque.troupes || []).length + Object.keys(cirque.carnets || {}).length;
+  masquer(etat, 'matchs', etat.matchs.map((m) => m.id));
+  masquer(etat, 'poules', etat.poules.map((p) => p.id));
+  masquer(etat, 'courses', (etat.courses || []).map((c) => c.id));
+  masquer(etat, 'testsVma', (etat.testsVma || []).map((t) => t.id));
+  masquer(etat, 'tempsPf', (etat.tempsPf || []).map((t) => t.courseId));
+  masquer(etat, 'tournois', [...(etat.tournois || []).map((t) => t.id), ...(etat.resTournois || []).map((r) => r.tournoiId)]);
+  masquer(etat, 'troupes', (cirque.troupes || []).map((t) => t.id));
+  etat.masques.carnetsAvant = maintenant; // un carnet de cirque modifié ensuite pourra revenir
+  const vide = etatInitial();
+  [
+    'equipes', 'poules', 'matchs', 'matchCourant', 'matchBilan', 'contrats', 'coureurs', 'courses', 'courseEnCours',
+    'courseBilan', 'testsVma', 'cirque', 'tournois', 'tournoiCourant', 'tournoiPrep', 'resTournois', 'tempsPf', 'prepCourse',
+  ].forEach((cle) => {
+    etat[cle] = vide[cle];
+  });
+  /* Réglages du test VMA gardés, test en cours effacé. */
+  etat.testVma = { ...etat.testVma, depart: null, arret: null, cooper: vide.testVma.cooper };
+  delete etat.synchro;
+  return nombre;
+}
 
 const estJoue = (m) => m.evenements.length > 0 || m.termine;
 

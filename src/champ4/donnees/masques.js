@@ -18,10 +18,18 @@ export function sansMasques(etat, paquet) {
   return {
     ...paquet,
     matchs: (paquet.matchs || []).filter(garder('matchs')),
+    poules: (paquet.poules || []).filter(garder('poules')),
     courses: (paquet.courses || []).filter(garder('courses')),
     testsVma: (paquet.testsVma || []).filter(garder('testsVma')),
     tempsPf: (paquet.tempsPf || []).filter((t) => !estMasque(etat, 'tempsPf', t.courseId)),
     resTournois: (paquet.resTournois || []).filter((r) => !estMasque(etat, 'tournois', r.tournoiId)),
-    cirque: paquet.cirque && { ...paquet.cirque, troupes: (paquet.cirque.troupes || []).filter(garder('troupes')) },
+    cirque: paquet.cirque && {
+      ...paquet.cirque,
+      troupes: (paquet.cirque.troupes || []).filter(garder('troupes')),
+      /* Carnets effacés d'un coup : seuls ceux modifiés depuis reviennent. */
+      carnets: Object.fromEntries(
+        Object.entries(paquet.cirque.carnets || {}).filter(([, c]) => !etat.masques.carnetsAvant || (c?.majLe || 0) > etat.masques.carnetsAvant),
+      ),
+    },
   };
 }

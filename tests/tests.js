@@ -11,7 +11,7 @@ import { lignesCsv, lireElevesProteges } from '../src/champ4/donnees/export.js';
 import { chiffrer } from '../src/noyau/chiffrement.js';
 import { lireSauvegarde, migrerV3, rangerEquipesParApsa } from '../src/champ4/donnees/migration.js';
 import { etatInitial, nouveauMatch } from '../src/champ4/donnees/modele.js';
-import { importerEleves, lireElevesCsv, reinitialiserBilans, supprimerEquipe } from '../src/champ4/donnees/operations.js';
+import { effacerDonneesJeu, importerEleves, lireElevesCsv, reinitialiserBilans, supprimerEquipe } from '../src/champ4/donnees/operations.js';
 import { erreurParametre, paliersDuTest, resultatTest, situationTest } from '../src/testvma/calculs.js';
 import {
   ajouterTestVma,
@@ -196,6 +196,33 @@ test('BUG V3 corrigé : supprimer une équipe qui a joué garde son nom', () => 
   egal(etat.equipes.find((e) => e.id === 'A').archivee, true);
   egal(etat.matchs.length, 1);
   egal(lignesCsv(etat)[1][2], 'Les Aigles');
+});
+
+test('Effacer les données de jeu : tout part, élèves et réglages restent, rien ne revient à la synchro', () => {
+  const etat = etatInitial();
+  etat.eleves = [{ id: 'e1', nom: 'Léa M.', classe: '5A' }];
+  etat.codesEleves = { e1: '1234' };
+  etat.reglages.conseil = false;
+  etat.adresseServeur = 'https://192.168.1.125:8443/';
+  etat.equipes = [{ id: 'A', nom: 'Les Aigles', classe: '', membres: ['e1'] }, { id: 'B', nom: 'Les Bleus', classe: '', membres: [] }];
+  etat.poules = [{ id: 'p', nom: 'P', apsa: 'Handball', equipes: ['A', 'B'] }];
+  const joue = { ...match('Handball', [[0, 'but']]), pouleId: 'p' };
+  etat.matchs = [joue];
+  etat.testsVma = [{ id: 't1', eleveId: 'e1', vma: 12 }];
+  etat.tempsPf = [{ id: 'pf1', courseId: 'c9', eleveId: 'e1', t: 10 }];
+  etat.cirque.carnets = { e1: { majLe: 1000 } };
+  const paquet = paquetResultats(etat, 0);
+  paquet.cirque = { troupes: [], carnets: { e1: { majLe: 1000 } } };
+  const nombre = effacerDonneesJeu(etat, 5000);
+  egal(nombre, 4);
+  egal([etat.matchs.length, etat.equipes.length, etat.poules.length, etat.testsVma.length, etat.tempsPf.length], [0, 0, 0, 0, 0]);
+  egal(Object.keys(etat.cirque.carnets).length, 0);
+  egal([etat.eleves.length, etat.codesEleves.e1, etat.reglages.conseil, etat.adresseServeur], [1, '1234', false, 'https://192.168.1.125:8443/']);
+  /* Le serveur renvoie tout : rien de ce qui a été effacé ne revient. Un carnet modifié depuis, si. */
+  fusionnerResultats(etat, paquet);
+  egal([etat.matchs.length, etat.poules.length, etat.testsVma.length, etat.tempsPf.length, Object.keys(etat.cirque.carnets).length], [0, 0, 0, 0, 0]);
+  fusionnerResultats(etat, { cirque: { troupes: [], carnets: { e1: { majLe: 9000 } } } });
+  egal(Object.keys(etat.cirque.carnets), ['e1']);
 });
 
 test('Supprimer une équipe qui n\'a pas joué l\'efface et retire ses matchs', () => {
