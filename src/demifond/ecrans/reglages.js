@@ -260,6 +260,6 @@ export function vueReglagesDemifond() {
       ${carteConsignes(r)}
       ${carteDivers(r)}
     </div>
-    <p class="aide">Ces réglages partent vers les autres tablettes avec la configuration (Réglages → Synchronisation des réglages). Les courses déjà faites ne changent pas.</p>
+    <p class="aide">Ces réglages partent vers les autres tablettes avec la configuration publiée sur le serveur (menu enseignant → Synchronisation des réglages). Les courses déjà faites ne changent pas.</p>
     <button class="btn secondaire" data-action="dfr-tout-defaut">Rétablir tous les réglages du demi-fond</button>`;
 }
