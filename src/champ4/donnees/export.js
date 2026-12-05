@@ -139,9 +139,3 @@ export function configurationActuelle(etat, version = Date.now()) {
   const { conseil, ficheObservateurs, criteres, projets, fiche, codeEmpreinte, contratBonus, contratValeur, defauts, demifond, contrats, cirque } = etat.reglages;
   return { version, reglages: { conseil, ficheObservateurs, criteres, projets, fiche, codeEmpreinte, contratBonus, contratValeur, defauts, demifond, contrats, cirque } };
 }
-
-export function exporterConfiguration(etat) {
-  const config = configurationActuelle(etat);
-  etat.configVersion = config.version;
-  telecharger('config.json', JSON.stringify(config), 'application/json');
-}

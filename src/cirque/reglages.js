@@ -24,7 +24,7 @@ declarerActions({
 
 export const vueReglagesCirque = () => `
   <div class="carte"><h2 class="carte-titre">🎪 Arts du cirque</h2>
-    <p class="aide">Une ligne par élément. Les élèves peuvent aussi ajouter leurs propres éléments dans leur troupe ou leur carnet. Les changements s'appliquent tout de suite ; pour les autres tablettes, exporte la configuration.</p>
+    <p class="aide">Une ligne par élément. Les élèves peuvent aussi ajouter leurs propres éléments dans leur troupe ou leur carnet. Les changements s'appliquent tout de suite ; pour les autres tablettes, publie la configuration sur le serveur.</p>
     <div class="grille-reglages">${LISTES_CIRQUE.map(
       (l) => `<div><label class="etiquette" for="cqr-${l.id}">${l.titre}</label>
         <textarea id="cqr-${l.id}" rows="7" data-saisie="cqr-liste" data-liste="${l.id}">${esc(listeCirque(etat.reglages, l.id).join('\n'))}</textarea>

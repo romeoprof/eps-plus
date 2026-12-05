@@ -54,17 +54,20 @@ function ecranDeReprise() {
   return estEnseignant() ? 'enseignant' : 'accueil';
 }
 
-/* Récupère la configuration déposée sur le site, puis recharge l'application. */
+/* Récupère la configuration publiée sur le serveur, puis recharge l'application. */
 async function mettreAJour() {
   if (!navigator.onLine) return notifier('Pas de connexion internet');
   try {
-    /* La configuration publiée sur le serveur de l'établissement s'il y en a une ; sinon celle du site. */
+    /* La configuration vient du serveur de l'établissement. Le config.json du site (plus mis à jour)
+       ne sert qu'à une tablette qui n'a encore jamais reçu de configuration : il ne doit pas écraser une plus récente. */
     const duServeur = serveur.disponible ? await lireConfiguration().catch(() => null) : null;
     const config = duServeur?.version
       ? duServeur
-      : await fetch('config.json', { cache: 'no-store' })
-          .then((r) => (r.ok ? r.json() : null))
-          .catch(() => null);
+      : etat.configVersion
+        ? null
+        : await fetch('config.json', { cache: 'no-store' })
+            .then((r) => (r.ok ? r.json() : null))
+            .catch(() => null);
     if (config) {
       if (config.version && config.version !== etat.configVersion) {
         Object.assign(etat.reglages, config.reglages);
@@ -76,7 +79,7 @@ async function mettreAJour() {
         notifier('Déjà à jour ✔');
       }
     } else {
-      notifier('Aucune configuration publiée');
+      notifier(etat.configVersion ? 'Application à jour ✔ Configuration : serveur injoignable, rien de changé' : 'Aucune configuration publiée');
     }
     setTimeout(() => window.location.reload(), 1300);
   } catch {

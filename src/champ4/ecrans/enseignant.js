@@ -2,7 +2,7 @@ import { etat, sauver } from '../../noyau/etat.js';
 import { declarerActions, demander, notifier, rafraichir } from '../../noyau/interface.js';
 import { empreinte, esc, uid } from '../../noyau/outils.js';
 import { APSA } from '../contenu/apsa.js';
-import { exporterConfiguration, exporterElevesProteges } from '../donnees/export.js';
+import { exporterElevesProteges } from '../donnees/export.js';
 import { effacerDonneesJeu, identifiantEleve, importerEleves, prenomInitiale } from '../donnees/operations.js';
 import { aUnDefautChoisi, contratsApsa, criteresApsa, listeEditable } from '../reglages.js';
 import { vueReglagesDemifond } from '../../demifond/ecrans/reglages.js';
@@ -267,11 +267,6 @@ declarerActions({
     champ.value = '';
     notifier('Fichier créé : dépose-le sur le site.');
   },
-  'ens-exporter': () => {
-    exporterConfiguration(etat);
-    sauver();
-    rafraichir();
-  },
   'ens-effacer-jeu': async () => {
     /* D'abord, envoyer au serveur ce qui ne l'est pas encore. */
     if (serveur.disponible && resultatsEnAttente()) await envoyerResultats();
@@ -493,9 +488,8 @@ const carteEnvoiEleves = () => `
 
 const carteSynchro = () => `
   <div class="carte"><h2 class="carte-titre">🔄 Synchronisation des réglages</h2>
-    <p class="aide">Après tes modifications, exporte la configuration, puis dépose-la sur le site à côté de index.html. Les tablettes la récupèrent avec le bouton « Mise à jour ». Elle ne contient aucun élève.</p>
-    ${serveur.disponible ? '<button class="btn" data-action="srv-config">⚙️ Publier sur le serveur de l’établissement</button> ' : ''}
-    <button class="btn ${serveur.disponible ? 'secondaire' : ''}" data-action="ens-exporter">Exporter la configuration (config.json)</button>
+    <p class="aide">Après tes modifications, publie la configuration sur le serveur. Les tablettes la récupèrent avec le bouton « Mise à jour ». Elle ne contient aucun élève.</p>
+    ${serveur.disponible ? '<button class="btn" data-action="srv-config">⚙️ Publier sur le serveur de l’établissement</button>' : '<p class="enregistre">🖥️ Serveur injoignable : connecte la tablette au Wi-Fi du serveur pour publier (Serveur et échanges).</p>'}
     <p class="aide marge-haut">Configuration appliquée sur cet appareil : ${etat.configVersion ? new Date(etat.configVersion).toLocaleString('fr-FR') : 'aucune'}</p>
   </div>`;
 
