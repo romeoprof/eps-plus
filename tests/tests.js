@@ -64,6 +64,10 @@ import {
   choisirArbitre,
   choisirJoueurs,
   choisirRencontre,
+  DEJA_JOUE,
+  enJeuAilleurs,
+  jouer as tnJouer,
+  rencontresJouees,
   proposition as tnProposition,
   remplir as tnRemplir,
   changerPoule,
@@ -1361,6 +1365,25 @@ test('Tournoi qui perd reste : le perdant reste affiché, on peut choisir son ad
   egal([t.tables[0].a, t.tables[0].b], [a, b]);
   egal(t.file, [autre]);
   egal(choisirJoueurs(t, 0, a, a), false);
+});
+
+test('Tournoi : joueurs choisis un par un, « en jeu », match déjà joué refait ou revanche', () => {
+  const t = creerTournoi({ apsa: 'Tennis de table', formule: 'championnat', mode: 'simple', lieux: 2, participants: joueursTn(4) }, 1000, sansHasard);
+  const [a, b, c, d] = t.participants.map((p) => p.id);
+  egal(tnJouer(t, 0, a, b, null, 1100), null); // rencontre prévue : jouée directement
+  choisirArbitre(t, 1, { id: t.participants[2].membres[0], nom: 'J3' });
+  const vu = enJeuAilleurs(t, 1);
+  vrai(vu.ailleurs.has(a) && vu.ailleurs.has(b) && vu.arbitres.has(c) && !vu.ailleurs.has(d), 'en jeu mal repéré');
+  vrai(tnJouer(t, 1, a, d) !== null, 'un joueur occupé ailleurs a été accepté');
+  tnResultat(t, 0, { sa: 11, sb: 5 }, 1200);
+  egal(tnJouer(t, 0, b, a), DEJA_JOUE);
+  egal(tnJouer(t, 0, a, b, 'revanche', 1300), null);
+  tnResultat(t, 0, { sa: 4, sb: 11 }, 1400);
+  egal(rencontresJouees(t, a, b).length, 2); // la revanche compte en plus
+  egal(tnJouer(t, 0, a, b, 'refaire', 1500), null);
+  egal(rencontresJouees(t, a, b).length, 1); // l'ancien résultat est annulé
+  tnResultat(t, 0, { sa: 11, sb: 9 }, 1600);
+  egal(rencontresJouees(t, a, b).length, 2);
 });
 
 test('Tournoi : rien ne commence au lancement, appel au choix par défaut', () => {

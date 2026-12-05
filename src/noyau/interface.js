@@ -45,22 +45,23 @@ export function notifier(texte) {
 }
 
 /* Fenêtre de confirmation : renvoie une promesse vrai / faux. */
-export function demander({ titre, texte, confirmer = 'Confirmer', danger = false }) {
+export const demander = ({ titre, texte, confirmer = 'Confirmer', danger = false }) =>
+  demanderChoix({ titre, texte, choix: [['non', 'Annuler', 'secondaire'], ['oui', confirmer, danger ? 'danger' : '']] }).then((r) => r === 'oui');
+
+/* Fenêtre à plusieurs réponses : choix = [[valeur, texte, classe du bouton]] ; renvoie la valeur choisie. */
+export function demanderChoix({ titre, texte, choix }) {
   return new Promise((resoudre) => {
     const fond = document.createElement('div');
     fond.className = 'fenetre-fond';
     fond.innerHTML = `<div class="fenetre" role="dialog" aria-modal="true" aria-label="${esc(titre)}">
       <h2>${esc(titre)}</h2><p>${esc(texte)}</p>
-      <div class="rangee fin">
-        <button class="btn secondaire" data-reponse="non">Annuler</button>
-        <button class="btn ${danger ? 'danger' : ''}" data-reponse="oui">${esc(confirmer)}</button>
-      </div></div>`;
+      <div class="rangee fin">${choix.map(([valeur, libelle, classe = '']) => `<button class="btn ${classe}" data-reponse="${esc(valeur)}">${esc(libelle)}</button>`).join('')}</div></div>`;
     fond.addEventListener('click', (e) => {
       const reponse = e.target.dataset?.reponse;
       if (!reponse) return;
       e.stopPropagation();
       fond.remove();
-      resoudre(reponse === 'oui');
+      resoudre(reponse);
     });
     document.body.appendChild(fond);
   });

@@ -1111,9 +1111,6 @@ body.sombre .titre-famille.ardoise, body.sombre .tuile-apsa.ardoise { --couleur:
 .tn-arbitre select { flex: 1; min-width: 0; margin: 0; }
 .tn-choix { display: flex; flex-direction: column; gap: 8px; }
 .tn-choix select { margin: 0; min-width: 0; }
-.tn-choix-liste { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; }
-.tn-choix-liste .btn { text-align: left; }
-.tn-choix-liste small { color: var(--violet); font-weight: 800; }
 .tn-r-arbitre { display: block; color: var(--texte-doux); font-weight: 700; }/* Tournoi v41 : une couleur par lieu, statut en pastille, poules, premier tour et tableau relié. */
 .tn-lieu, .tn-lieu.enjeu, .tn-lieu.manque, .tn-lieu.libre { border-color: var(--lieu, var(--bordure)); background: var(--carte); }
 .tn-lieu.libre { border-style: dashed; }

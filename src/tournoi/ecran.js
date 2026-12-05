@@ -3,7 +3,7 @@
  * Ouvert aux élèves et à l'enseignant. La logique est dans tournoi/calculs.js.
  */
 import { etat, sauver } from '../noyau/etat.js';
-import { declarerActions, demander, notifier, rafraichir } from '../noyau/interface.js';
+import { declarerActions, demander, demanderChoix, notifier, rafraichir } from '../noyau/interface.js';
 import { esc } from '../noyau/outils.js';
 import { eleveConnecte, estEnseignant } from '../noyau/espace.js';
 import { FAMILLES } from '../contenu/familles.js';
@@ -13,7 +13,7 @@ import {
   FORMULES, MODES, PROFILS, ajouterParticipant, basculerAbsent, changerNombreLieux, classementGeneral, classementPoule,
   corrigerResultat, creerTournoi, enregistrerDansProgression, enregistrerResultat, etatLieu, formerEquipes,
   lancerTableauFinal, nomParticipant, nomTour, participant, poulesFinies, profil, remplir, reporter, tableauLance,
-  appeler, choisirArbitre, choisirJoueurs, choisirRencontre, proposition, rencontresPossibles,
+  appeler, choisirArbitre, proposition, DEJA_JOUE, enJeuAilleurs, jouer, rencontresJouees,
   ajouterJoueur, ajouterPoule, changerPoule, deplacerJoueur, placerDansTableau, poulesModifiables, retirerJoueur, retirerPoule, tirageModifiable,
 } from './calculs.js';
 
@@ -375,14 +375,6 @@ declarerActions({
     local.saisie = null;
     rafraichir();
   },
-  'tn-prendre': ({ lieu, id }) => {
-    const t = tournoiCourant();
-    if (!t) return;
-    if (!choisirRencontre(t, Number(lieu), id)) return notifier('Cette rencontre ne peut pas être jouée ici.');
-    local.choix = null;
-    const m = t.matchs.find((x) => x.id === id);
-    apresChangement(t, [{ table: Number(lieu), a: m.a, b: m.b }]);
-  },
   /* Composition (onglet Joueurs) */
   'tn-poule': ({ id }, champ) => {
     const t = tournoiCourant();
@@ -426,14 +418,29 @@ declarerActions({
     joueursDe(participant(t, id));
     ajouterJoueur(t, id, { id: eleve.id, nom: eleve.nom });
     apresChangement(t, []);
-  },  'tn-prendre-joueurs': ({ lieu }) => {
+  },
+  'tn-prendre-joueurs': async ({ lieu }) => {
     const t = tournoiCourant();
     if (!t) return;
+    const numero = Number(lieu);
     const a = document.querySelector('#tn-choix-a')?.value;
     const b = document.querySelector('#tn-choix-b')?.value;
-    if (!choisirJoueurs(t, Number(lieu), a, b)) return notifier('Choisis deux joueurs différents.');
+    let erreur = jouer(t, numero, a, b);
+    if (erreur === DEJA_JOUE) {
+      const deja = rencontresJouees(t, a, b);
+      const dernier = deja[deja.length - 1];
+      const score = dernier.sa != null && dernier.sb != null ? ` (dernier score : ${dernier.a === a ? dernier.sa : dernier.sb} – ${dernier.a === a ? dernier.sb : dernier.sa})` : '';
+      const choix = await demanderChoix({
+        titre: 'Rencontre déjà jouée',
+        texte: `${nomParticipant(t, a)} et ${nomParticipant(t, b)} se sont déjà rencontrés${deja.length > 1 ? ` ${deja.length} fois` : ''}${score}. Refaire le match annule l'ancien résultat ; la revanche compte tous leurs matchs.`,
+        choix: [['non', 'Non', 'secondaire'], ['refaire', 'Oui, refaire le match'], ['revanche', 'Oui, faire la revanche']],
+      });
+      if (choix === 'non') return;
+      erreur = jouer(t, numero, a, b, choix);
+    }
+    if (erreur) return notifier(erreur);
     local.choix = null;
-    apresChangement(t, [{ table: Number(lieu), a, b }]);
+    apresChangement(t, [{ table: numero, a, b }]);
   },
 });
 
@@ -624,29 +631,27 @@ function choixArbitre(t, table, i) {
 function panneauChoix(t, table, i) {
   const pr = profil(t.apsa);
   const lieu = `${pr.lieu.toLowerCase()} ${i + 1}`;
-  if (t.formule === 'qpr') {
-    const ici = [table.a, table.b].filter(Boolean);
-    const options = [...ici, ...t.file];
-    if (options.length < 2) {
-      return `<div class="tn-choix"><p class="aide">Pas assez de joueurs disponibles : il faut des joueurs dans la file d'attente.</p><button class="btn-mini" data-action="tn-annuler">Fermer</button></div>`;
-    }
-    const prop = proposition(t, i);
-    const defA = table.a || prop?.a || options[0];
-    const defB = table.a && table.b ? table.b : [prop?.b, ...options].find((x) => x && x !== defA);
-    const note = (id) => (id === table.reste ? ' (a perdu, reste ici)' : ici.includes(id) ? ' (sur ce lieu)' : ` (file n° ${t.file.indexOf(id) + 1})`);
-    const liste = (id, defaut) =>
-      `<select id="${id}" aria-label="Joueur">${options.map((o) => `<option value="${esc(o)}" ${o === defaut ? 'selected' : ''}>${esc(nomParticipant(t, o))}${note(o)}</option>`).join('')}</select>`;
-    return `<div class="tn-choix"><p class="aide">Qui joue sur ${lieu} ?</p>
-      <div class="tn-score">${liste('tn-choix-a', defA)}<b>–</b>${liste('tn-choix-b', defB)}</div>
-      <div class="rangee"><button class="btn" data-action="tn-prendre-joueurs" data-lieu="${i}">▶ Faire jouer</button><button class="btn-mini" data-action="tn-annuler">Annuler</button></div></div>`;
-  }
-  const possibles = rencontresPossibles(t, i);
-  const phase = (m) => (m.phase === 'tableau' ? nomTour(t, m.tour) : m.phase === 'poule' ? `Poule ${String.fromCharCode(65 + m.poule)}` : '');
-  return `<div class="tn-choix"><p class="aide">Quelle rencontre sur ${lieu} ?</p>
-    ${possibles.length
-      ? `<div class="tn-choix-liste">${possibles.map((m) => `<button class="btn secondaire" data-action="tn-prendre" data-lieu="${i}" data-id="${esc(m.id)}"><b>${esc(nomParticipant(t, m.a))}</b> – <b>${esc(nomParticipant(t, m.b))}</b> <small>${phase(m)}</small></button>`).join('')}</div>`
-      : '<p class="tn-vide">Aucune rencontre possible : les joueurs restants sont occupés ou absents.</p>'}
-    <button class="btn-mini" data-action="tn-annuler">Annuler</button></div>`;
+  const { ailleurs, arbitres } = enJeuAilleurs(t, i);
+  const m = table.matchId && t.matchs.find((x) => x.id === table.matchId);
+  const ici = m ? [m.a, m.b] : [table.a, table.b].filter(Boolean);
+  const prop = proposition(t, i);
+  const libre = (id) => !ailleurs.has(id) && !participant(t, id)?.absent;
+  const options = [...t.participants].sort((x, y) => x.nom.localeCompare(y.nom)).map((p) => p.id);
+  const defA = ici[0] || prop?.a || options.find(libre);
+  const defB = ici[1] || [prop?.b, ...options].find((x) => x && x !== defA && libre(x));
+  const note = (id) => {
+    if (participant(t, id)?.absent) return ' (absent)';
+    if (ailleurs.has(id) || arbitres.has(id)) return ' (en jeu)';
+    if (t.formule !== 'qpr') return '';
+    if (id === table.reste) return ' (a perdu, reste ici)';
+    if (ici.includes(id)) return ' (sur ce lieu)';
+    return t.file.includes(id) ? ` (file n° ${t.file.indexOf(id) + 1})` : '';
+  };
+  const liste = (id, defaut) =>
+    `<select id="${id}" aria-label="Joueur">${options.map((o) => `<option value="${esc(o)}" ${o === defaut ? 'selected' : ''}>${esc(nomParticipant(t, o))}${note(o)}</option>`).join('')}</select>`;
+  return `<div class="tn-choix"><p class="aide">Qui joue sur ${lieu} ? Choisis chaque ${t.mode === 'simple' ? 'joueur' : 'équipe'}.</p>
+    <div class="tn-score">${liste('tn-choix-a', defA)}<b>–</b>${liste('tn-choix-b', defB)}</div>
+    <div class="rangee"><button class="btn" data-action="tn-prendre-joueurs" data-lieu="${i}">▶ Faire jouer</button><button class="btn-mini" data-action="tn-annuler">Annuler</button></div></div>`;
 }
 
 /* Proposition et boutons d'un lieu qui attend des joueurs. */

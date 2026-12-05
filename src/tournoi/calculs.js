@@ -403,6 +403,66 @@ export function choisirJoueurs(t, numero, a, b, maintenant = Date.now()) {
   return true;
 }
 
+/* Participants « en jeu » vus depuis un lieu : ceux qui jouent ailleurs, et ceux dont un joueur arbitre. */
+export function enJeuAilleurs(t, numero) {
+  const table = t.tables[numero];
+  const ici = table?.matchId && t.matchs.find((x) => x.id === table.matchId);
+  const ailleurs = occupes(t);
+  [table?.a, table?.b, ici?.a, ici?.b].forEach((id) => ailleurs.delete(id));
+  const arbitres = new Set();
+  t.tables.forEach(({ arbitre }) => {
+    if (!arbitre) return;
+    t.participants.forEach((p) => (arbitre.id ? p.membres.includes(arbitre.id) : p.nom === arbitre.nom) && arbitres.add(p.id));
+  });
+  return { ailleurs, arbitres };
+}
+
+const entre = (m, a, b) => (m.a === a && m.b === b) || (m.a === b && m.b === a);
+export const rencontresJouees = (t, a, b) => t.matchs.filter((m) => m.etat === 'fini' && !m.exempt && entre(m, a, b)).sort((x, y) => x.fin - y.fin);
+
+export const DEJA_JOUE = 'deja';
+
+/* Faire jouer a contre b sur ce lieu, joueurs choisis un par un. Renvoie null si c'est fait,
+   DEJA_JOUE s'ils se sont déjà rencontrés (redemander avec choix 'refaire' ou 'revanche'),
+   sinon le message d'erreur. refaire : l'ancien résultat est annulé ; revanche : une rencontre de plus, comptée. */
+export function jouer(t, numero, a, b, choix = null, maintenant = Date.now()) {
+  const table = t.tables[numero];
+  if (!table || !a || !b || a === b) return 'Choisis deux joueurs différents.';
+  const absent = [a, b].find((id) => !present(t, id));
+  if (absent) return `${nomParticipant(t, absent)} est absent.`;
+  const occupe = [a, b].find((id) => enJeuAilleurs(t, numero).ailleurs.has(id));
+  if (occupe) return `${nomParticipant(t, occupe)} joue déjà sur un autre lieu.`;
+  const deja = rencontresJouees(t, a, b);
+  const prevue = t.formule !== 'qpr' && t.matchs.find((m) => m.etat === 'attente' && entre(m, a, b));
+  if (prevue) return choisirRencontre(t, numero, prevue.id, maintenant) ? null : 'Cette rencontre ne peut pas être jouée ici.';
+  if (!deja.length && t.formule !== 'qpr') {
+    return t.formule === 'poules' && !tableauLance(t) ? 'Ces deux-là ne sont pas dans la même poule.' : 'Cette rencontre n’est pas prévue dans le tableau.';
+  }
+  if (deja.length && !choix) return DEJA_JOUE;
+  const ancien = deja[deja.length - 1];
+  if (t.formule === 'qpr') {
+    if (choix === 'refaire') t.matchs.splice(t.matchs.indexOf(ancien), 1);
+    return choisirJoueurs(t, numero, a, b, maintenant) ? null : 'Ces joueurs ne sont pas disponibles.';
+  }
+  let m;
+  if (choix === 'refaire') {
+    if (ancien.phase === 'tableau') {
+      const suivant = t.matchs.find((x) => x.phase === 'tableau' && x.tour === ancien.tour + 1 && x.rang === Math.floor(ancien.rang / 2));
+      if (suivant && suivant.etat !== 'attente') return 'Le tour suivant a déjà commencé : ce match ne peut plus être refait.';
+      if (suivant) suivant[ancien.rang % 2 ? 'b' : 'a'] = null;
+    }
+    m = Object.assign(ancien, { etat: 'attente', sa: null, sb: null, gagnant: null, fin: 0, arbitre: null });
+  } else {
+    m = nouvelleRencontre({ a, b, phase: ancien.phase === 'tableau' ? 'revanche' : ancien.phase, poule: ancien.poule });
+    t.matchs.push(m);
+  }
+  const avant = table.matchId && t.matchs.find((x) => x.id === table.matchId);
+  if (avant) Object.assign(avant, { etat: 'attente', table: null, debut: 0 });
+  Object.assign(m, { etat: 'enjeu', table: numero, debut: maintenant });
+  vider(table, { matchId: m.id, debut: maintenant });
+  return null;
+}
+
 function remplirProgramme(t, maintenant, seul) {
   const appels = [];
   const pris = occupes(t);
