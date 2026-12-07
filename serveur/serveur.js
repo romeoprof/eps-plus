@@ -23,6 +23,7 @@ import { remplacerListe } from '../src/champ4/donnees/doublons.js';
 import { dossierEleve } from '../src/champ4/donnees/dossier.js';
 import { observateursDuMatch } from '../src/champ4/calculs/progression.js';
 import { cleCode } from '../src/noyau/cle-code.js';
+import { listeTroupes, paquetTroupe } from '../src/cirque/calculs.js';
 import { verifierCodeEnseignant } from './code-enseignant.js';
 
 const ICI = dirname(fileURLToPath(import.meta.url));
@@ -269,6 +270,13 @@ async function api(requete, reponse, chemin) {
   if (chemin === '/api/eleves' && methode === 'GET') return json(reponse, 200, { eleves: listePublique() });
 
   if (chemin === '/api/config' && methode === 'GET') return json(reponse, 200, config);
+
+  /* Cirque : un groupe reprend son projet sur n'importe quelle tablette (comme la liste d'élèves, sans code). */
+  if (chemin === '/api/troupes' && methode === 'GET') return json(reponse, 200, { troupes: listeTroupes(etat) });
+  if (chemin === '/api/troupe' && methode === 'GET') {
+    const paquet = paquetTroupe(etat, new URL(requete.url, 'https://local').searchParams.get('id'));
+    return paquet ? json(reponse, 200, paquet) : json(reponse, 404, { erreur: 'Troupe introuvable sur le serveur.' });
+  }
 
   if (chemin === '/api/dossier' && methode === 'GET') {
     if (s?.role !== 'eleve') return json(reponse, 401, { erreur: 'Identifie-toi d’abord.' });
