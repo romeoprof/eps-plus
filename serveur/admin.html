@@ -25,6 +25,9 @@
   th { position: sticky; top: 0; background: #f1f5f9; }
   tr:hover td { background: #f8fafc; }
   .vide { color: var(--doux); font-style: italic; }
+  .activite { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 2px solid var(--gris); border-radius: 10px; background: #fff; cursor: pointer; font-weight: 600; }
+  .activite:has(input:checked) { border-color: var(--bleu); background: #dbeafe; }
+  .activite small { color: var(--doux); font-weight: 400; }
   #message { position: fixed; right: 20px; bottom: 20px; padding: 10px 16px; background: #0f172a; border-radius: 12px; color: #fff; font-weight: 700; opacity: 0; transition: opacity .2s; }
   #message.visible { opacity: 1; }
 </style>
@@ -39,6 +42,16 @@
       <a class="bouton" href="/api/admin/sauvegarde">⬇ Télécharger une sauvegarde complète</a>
       <label class="bouton second">⬆ Restaurer une sauvegarde<input id="restaurer" type="file" accept=".json" hidden></label>
       <button class="second" id="actualiser">⟳ Actualiser</button>
+    </div>
+  </div>
+
+  <div class="carte">
+    <h2>📊 Classeur Excel pour analyser <small>à emporter sur une clé</small></h2>
+    <p class="intro">Coche les activités à mettre dans le fichier. Il contient une synthèse par élève, une feuille par activité, des filtres et des couleurs (vert réussi, orange fragile, rouge raté, or / argent / bronze pour les podiums).</p>
+    <div class="barre" id="activites"></div>
+    <div class="barre">
+      <button class="second" id="activites-tout">Tout cocher / décocher</button>
+      <button id="classeur">⬇ Télécharger le classeur Excel</button>
     </div>
   </div>
 
@@ -77,7 +90,19 @@ function message(texte) {
 
 const lignesFiltrees = (s) => (donnees[s.type] || []).filter((x) => !s.filtre || !filtres[s.type] || x[s.filtre] === filtres[s.type]);
 
+/* Les activités cochées restent cochées quand on actualise. */
+let activitesCochees = null;
+function dessinerActivites() {
+  const liste = donnees.activites || [];
+  if (activitesCochees === null) activitesCochees = new Set(liste.map((a) => a.nom));
+  document.querySelector('#activites').innerHTML = liste.length
+    ? liste.map((a) => `<label class="activite"><input type="checkbox" data-activite value="${esc(a.nom)}" ${activitesCochees.has(a.nom) ? 'checked' : ''}> ${esc(a.nom)} <small>(${a.nombre})</small></label>`).join('')
+    : '<p class="vide">Aucune donnée pour l’instant.</p>';
+  document.querySelector('#classeur').disabled = !liste.some((a) => activitesCochees.has(a.nom));
+}
+
 function dessiner() {
+  dessinerActivites();
   document.querySelector('#sections').innerHTML = SECTIONS.map((s) => {
     const lignes = lignesFiltrees(s);
     const options = s.filtre ? [...new Set((donnees[s.type] || []).map((x) => x[s.filtre]).filter(Boolean))].sort() : [];
@@ -104,7 +129,11 @@ async function charger() {
 }
 
 document.addEventListener('change', async (e) => {
-  if (e.target.dataset.filtre) {
+  if (e.target.dataset.activite !== undefined) {
+    if (e.target.checked) activitesCochees.add(e.target.value);
+    else activitesCochees.delete(e.target.value);
+    dessinerActivites();
+  } else if (e.target.dataset.filtre) {
     filtres[e.target.dataset.filtre] = e.target.value;
     dessiner();
   } else if (e.target.dataset.coche) {
@@ -124,6 +153,17 @@ document.addEventListener('change', async (e) => {
 document.addEventListener('click', async (e) => {
   const t = e.target;
   if (t.id === 'actualiser') return charger();
+  if (t.id === 'activites-tout') {
+    const noms = (donnees.activites || []).map((a) => a.nom);
+    activitesCochees = new Set(noms.every((n) => activitesCochees.has(n)) ? [] : noms);
+    return dessinerActivites();
+  }
+  if (t.id === 'classeur') {
+    const choix = (donnees.activites || []).map((a) => a.nom).filter((n) => activitesCochees.has(n));
+    if (!choix.length) return message('Coche au moins une activité.');
+    location.href = '/api/admin/classeur?' + choix.map((n) => 'activite=' + encodeURIComponent(n)).join('&');
+    return message('Classeur en préparation…');
+  }
   if (t.dataset.tout) {
     const cases = [...document.querySelectorAll(`[data-coche="${t.dataset.tout}"]`)];
     const toutes = cases.every((c) => c.checked);

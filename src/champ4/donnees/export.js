@@ -41,35 +41,42 @@ export function exporterCsv(etat) {
   telecharger('stats_eps.csv', `﻿${texte}`, 'text/csv');
 }
 
-/* Classeur Excel propre et lisible : rencontres, détail de chaque rencontre, cumul par équipe / joueur. */
+/* Classeur Excel propre et lisible : rencontres, détail de chaque rencontre, cumul par équipe / joueur.
+   apsa : une APSA, une liste d'APSA, ou rien pour toutes. */
 export function feuillesStats(etat, apsa, maintenant = Date.now()) {
   const nomEquipe = (id) => etat.equipes.find((e) => e.id === id)?.nom ?? '?';
   const date = (t) => (t ? new Date(t).toLocaleDateString('fr-FR') : 'en cours');
   const matchs = etat.matchs
-    .filter((m) => m.evenements.length && (!apsa || m.apsa === apsa))
+    .filter((m) => m.evenements.length && (!apsa || (Array.isArray(apsa) ? apsa.includes(m.apsa) : m.apsa === apsa)))
     .sort((p, q) => (p.termineLe || Number.MAX_SAFE_INTEGER) - (q.termineLe || Number.MAX_SAFE_INTEGER));
   const titre = (texte) => [{ v: texte, style: 'titre' }];
   const entete = (...cases) => cases.map((v) => ({ v, style: 'entete' }));
   const section = (texte, largeur) => [{ v: texte, style: 'section' }, ...Array(largeur - 1).fill({ v: '', style: 'section' })];
-  const sousTitre = `${apsa || 'Toutes les APSA'} · exporté le ${new Date(maintenant).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}`;
+  const nomApsa = Array.isArray(apsa) ? apsa.join(', ') : apsa;
+  const sousTitre = `${nomApsa || 'Toutes les APSA'} · exporté le ${new Date(maintenant).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}`;
 
   const rencontres = [
     titre('EPS + · Rencontres'),
     [sousTitre],
     [],
     entete('Date', 'APSA', 'Poule', 'Équipe / joueur A', 'Score A', 'Score B', 'Équipe / joueur B', 'Durée (min)', 'État', 'Observé par'),
-    ...matchs.map((m) => [
+    ...matchs.map((m) => {
+      /* Le vainqueur en vert, le perdant en rouge, le nul en orange. */
+      const [a, b] = [score(m, 0), score(m, 1)];
+      const style = (x, y) => (!m.termine ? 'case' : x > y ? 'bon' : x < y ? 'faible' : 'moyen');
+      return [
       date(m.termineLe),
       m.apsa,
       etat.poules.find((p) => p.id === m.pouleId)?.nom || '',
-      nomEquipe(m.a),
-      score(m, 0),
-      score(m, 1),
-      nomEquipe(m.b),
+      { v: nomEquipe(m.a), style: style(a, b) },
+      { v: a, style: style(a, b) },
+      { v: b, style: style(b, a) },
+      { v: nomEquipe(m.b), style: style(b, a) },
       Math.round(tempsEcoule(m) / 6) / 10,
-      m.termine ? 'Terminé' : 'En cours',
+      m.termine ? 'Terminé' : { v: 'En cours', style: 'neutre' },
       observateursDuMatch(m),
-    ]),
+    ];
+    }),
   ];
 
   const detail = [titre('EPS + · Détail de chaque rencontre'), [sousTitre], []];
@@ -104,9 +111,9 @@ export function feuillesStats(etat, apsa, maintenant = Date.now()) {
   );
 
   return [
-    { nom: 'Rencontres', largeurs: [12, 16, 14, 24, 9, 9, 24, 12, 11, 18], lignes: rencontres },
-    { nom: 'Détail des rencontres', largeurs: [46, 24, 24], lignes: detail },
-    { nom: 'Cumul par équipe', largeurs: [46, 22, 16, 22], lignes: cumul },
+    { nom: 'Rencontres', largeurs: [12, 16, 14, 24, 9, 9, 24, 12, 11, 18], lignes: rencontres, figer: 4, filtre: 3, onglet: '2563EB' },
+    { nom: 'Détail des rencontres', largeurs: [46, 24, 24], lignes: detail, figer: 2, onglet: '2563EB' },
+    { nom: 'Cumul par équipe', largeurs: [46, 22, 16, 22], lignes: cumul, figer: 2, onglet: '2563EB' },
   ];
 }
 

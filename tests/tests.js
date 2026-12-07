@@ -8,6 +8,7 @@ import { creerFichierResultats, fusionnerResultats, lireFichierResultats, paquet
 import { indicateurs } from '../src/champ4/calculs/stats.js';
 import { projetPrecedent } from '../src/champ4/calculs/suivi.js';
 import { lignesCsv, lireElevesProteges } from '../src/champ4/donnees/export.js';
+import { activitesDisponibles, feuillesCompletes } from '../src/champ4/donnees/classeur-complet.js';
 import { chiffrer } from '../src/noyau/chiffrement.js';
 import { lireSauvegarde, migrerV3, rangerEquipesParApsa } from '../src/champ4/donnees/migration.js';
 import { etatInitial, nouveauMatch } from '../src/champ4/donnees/modele.js';
@@ -1075,6 +1076,24 @@ test('Export Excel : un vrai fichier .xlsx, avec ses trois feuilles', () => {
   egal([...fichier.slice(0, 4)], [0x50, 0x4b, 0x03, 0x04]);
   const texte = new TextDecoder().decode(fichier);
   vrai(texte.includes('xl/worksheets/sheet3.xml') && texte.includes('Cumul par équipe'), 'contenu du classeur');
+});
+
+test('Classeur du serveur : seulement les activités choisies, une synthèse par élève', () => {
+  const etat = etatSuivi();
+  etat.matchs = [
+    Object.assign(match('Badminton', [[0, 'gag']], { id: 'm1' }), { termine: true, termineLe: 5 }),
+    Object.assign(match('Handball', [[1, 'but']], { id: 'm2' }), { termine: true, termineLe: 6 }),
+  ];
+  etat.testsVma = [{ id: 't1', eleveId: 'e1', nom: 'Léa M.', classe: '5A', date: 1, vma: 11.5 }, { id: 't2', eleveId: 'e1', nom: 'Léa M.', classe: '5A', date: 2, vma: 12 }];
+  egal(activitesDisponibles(etat).map((a) => a.nom), ['Badminton', 'Handball', 'Test VMA']);
+  const feuilles = feuillesCompletes(etat, ['Badminton', 'Test VMA'], 0);
+  egal(feuilles.map((f) => f.nom), ['Sommaire', 'Élèves', 'Rencontres', 'Détail des rencontres', 'Cumul par équipe', 'Tests VMA']);
+  const rencontres = feuilles[2].lignes.slice(4);
+  egal(rencontres.map((l) => l[1]), ['Badminton']); // pas de handball
+  egal(rencontres[0][3].style, 'bon'); // le vainqueur en vert
+  const lea = feuilles[1].lignes.find((l) => l[1] === 'Léa M.');
+  egal([lea[2], lea[3].v, lea[3].style], [12, '+0,5', 'bon']);
+  vrai(new TextDecoder().decode(creerClasseur(feuilles)).includes('autoFilter'), 'filtres dans le classeur');
 });
 
 test('Serveur : le dossier d’un élève ne contient que ce qui le concerne', () => {

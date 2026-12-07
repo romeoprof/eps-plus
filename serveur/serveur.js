@@ -24,6 +24,8 @@ import { dossierEleve } from '../src/champ4/donnees/dossier.js';
 import { observateursDuMatch } from '../src/champ4/calculs/progression.js';
 import { cleCode } from '../src/noyau/cle-code.js';
 import { listeTroupes, paquetTroupe } from '../src/cirque/calculs.js';
+import { activitesDisponibles, feuillesCompletes } from '../src/champ4/donnees/classeur-complet.js';
+import { creerClasseur, TYPE_XLSX } from '../src/noyau/classeur.js';
 import { verifierCodeEnseignant } from './code-enseignant.js';
 
 const ICI = dirname(fileURLToPath(import.meta.url));
@@ -184,7 +186,19 @@ function supprimerDonnee(type, id) {
 async function admin(requete, reponse, chemin) {
   if (!depuisCePc(requete)) return json(reponse, 403, { erreur: 'Gestion possible seulement depuis l’ordinateur serveur.' });
   const methode = requete.method;
-  if (chemin === '/api/admin/resume' && methode === 'GET') return json(reponse, 200, resume());
+  if (chemin === '/api/admin/resume' && methode === 'GET') return json(reponse, 200, { ...resume(), activites: activitesDisponibles(etat) });
+  /* Classeur Excel des activités cochées, pour analyser les données chez soi. */
+  if (chemin === '/api/admin/classeur' && methode === 'GET') {
+    const choix = new URL(requete.url, 'http://local').searchParams.getAll('activite');
+    if (!choix.length) return json(reponse, 400, { erreur: 'Coche au moins une activité.' });
+    const fichier = creerClasseur(feuillesCompletes(etat, choix));
+    reponse.writeHead(200, {
+      'Content-Type': TYPE_XLSX,
+      'Content-Disposition': `attachment; filename="donnees-eps-${new Date().toISOString().slice(0, 10)}.xlsx"`,
+      'Cache-Control': 'no-store',
+    });
+    return reponse.end(Buffer.from(fichier));
+  }
   if (chemin === '/api/admin/supprimer' && methode === 'POST') {
     const { type, ids } = await lireCorps(requete);
     const n = (ids || []).filter((id) => supprimerDonnee(type, id)).length;

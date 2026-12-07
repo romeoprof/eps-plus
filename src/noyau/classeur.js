@@ -1,11 +1,31 @@
 /*
  * Fichier Excel (.xlsx) fabriqué sur la tablette, sans bibliothèque :
  * plusieurs feuilles, titres, en-têtes colorés, bordures et largeurs de colonnes.
- * feuilles : [{ nom, largeurs: [nombre de caractères…], lignes: [[cellule…]] }]
- * cellule : texte, nombre, ou { v, style } avec style 'titre', 'entete', 'section' ou 'case'.
+ * feuilles : [{ nom, largeurs: [nombre de caractères…], lignes: [[cellule…]],
+ *              figer: lignes du haut toujours visibles, filtre: rang (à partir de 0) de la ligne d'en-tête à filtrer,
+ *              onglet: couleur de l'onglet ('1E3A8A') }]
+ * cellule : texte, nombre, ou { v, style } avec un style de STYLES.
  */
 
-const STYLES = { normal: 0, entete: 1, titre: 2, section: 3, case: 4 };
+/* [police, fond, retour à la ligne] ; police : [gras, taille, couleur, italique]. */
+const DEF_STYLES = {
+  normal: [null, null],
+  entete: [[1, 11, '1E3A8A'], 'DBEAFE'],
+  titre: [[1, 15, '1E3A8A'], null],
+  section: [[1, 11, '1E3A8A'], 'FFEDD5'],
+  case: [null, null],
+  bon: [[1, 11, '166534'], 'DCFCE7'], // réussi, atteint
+  top: [[1, 11, '14532D'], '86EFAC'], // très bien
+  moyen: [[1, 11, '9A3412'], 'FFEDD5'], // fragile, à surveiller
+  faible: [[1, 11, '991B1B'], 'FEE2E2'], // insuffisant, raté
+  or: [[1, 11, '854D0E'], 'FDE68A'],
+  argent: [[1, 11, '334155'], 'E2E8F0'],
+  bronze: [[1, 11, '7C2D12'], 'FED7AA'],
+  neutre: [[0, 11, '64748B', 1], null], // vide, non évalué
+  long: [null, null, 1], // texte long : retour à la ligne
+  sous: [[0, 10, '64748B', 1], null], // sous-titre, sans bordure
+};
+const STYLES = Object.fromEntries(Object.keys(DEF_STYLES).map((nom, i) => [nom, i]));
 const encodeur = new TextEncoder();
 
 const xml = (texte) =>
@@ -31,32 +51,47 @@ function cellule(valeur, ligne, colonne) {
   return `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`;
 }
 
-function feuilleXml({ largeurs = [], lignes }) {
+function feuilleXml({ largeurs = [], lignes, figer = 0, filtre = null, onglet = '' }) {
   const colonnes = largeurs.length
     ? `<cols>${largeurs.map((l, i) => `<col min="${i + 1}" max="${i + 1}" width="${l}" customWidth="1"/>`).join('')}</cols>`
     : '';
   const corps = lignes
     .map((ligne, r) => `<row r="${r + 1}">${ligne.map((c, k) => cellule(c, r, k)).join('')}</row>`)
     .join('');
+  const largeur = Math.max(1, ...lignes.map((l) => l.length));
+  const vue = figer
+    ? `<sheetView workbookViewId="0"><pane ySplit="${figer}" topLeftCell="A${figer + 1}" activePane="bottomLeft" state="frozen"/></sheetView>`
+    : '<sheetView workbookViewId="0"/>';
+  const filtreXml = filtre != null && lignes.length > filtre + 1 ? `<autoFilter ref="A${filtre + 1}:${lettre(largeur - 1)}${lignes.length}"/>` : '';
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"/></sheetViews>${colonnes}<sheetData>${corps}</sheetData></worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${onglet ? `<sheetPr><tabColor rgb="FF${onglet}"/></sheetPr>` : ''}<sheetViews>${vue}</sheetViews>${colonnes}<sheetData>${corps}</sheetData>${filtreXml}</worksheet>`;
 }
 
-const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+const STYLES_XML = (() => {
+  const defs = Object.values(DEF_STYLES);
+  const polices = [];
+  const fonds = [];
+  const rang = (liste, cle) => (liste.includes(cle) ? liste.indexOf(cle) : liste.push(cle) - 1);
+  const xfs = defs.map(([police, fond, retour], i) => {
+    const f = police ? rang(polices, police.join('|')) + 1 : 0;
+    const r = fond ? rang(fonds, fond) + 2 : 0;
+    const bordure = i === STYLES.normal || i === STYLES.titre || i === STYLES.sous ? 0 : 1;
+    return `<xf numFmtId="0" fontId="${f}" fillId="${r}" borderId="${bordure}" xfId="0" applyFont="1" applyFill="1" applyBorder="1"${retour ? ' applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf>' : '/>'}`;
+  });
+  const policeXml = (cle) => {
+    const [gras, taille, couleur, italique] = cle.split('|');
+    return `<font>${gras === '1' ? '<b/>' : ''}${italique === '1' ? '<i/>' : ''}<sz val="${taille}"/><color rgb="FF${couleur}"/><name val="Calibri"/></font>`;
+  };
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FF1E3A8A"/><name val="Calibri"/></font><font><b/><sz val="15"/><color rgb="FF1E3A8A"/><name val="Calibri"/></font></fonts>
-<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDBEAFE"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFEDD5"/><bgColor indexed="64"/></patternFill></fill></fills>
+<fonts count="${polices.length + 1}"><font><sz val="11"/><name val="Calibri"/></font>${polices.map(policeXml).join('')}</fonts>
+<fills count="${fonds.length + 2}"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fonds.map((c) => `<fill><patternFill patternType="solid"><fgColor rgb="FF${c}"/><bgColor indexed="64"/></patternFill></fill>`).join('')}</fills>
 <borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFCBD5E1"/></left><right style="thin"><color rgb="FFCBD5E1"/></right><top style="thin"><color rgb="FFCBD5E1"/></top><bottom style="thin"><color rgb="FFCBD5E1"/></bottom><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="5">
-<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
-<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>
-<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
-<xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>
-<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>
-</cellXfs>
+<cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
+})();
 
 /* Nom de feuille autorisé par Excel : 31 caractères, sans : \ / ? * [ ]. */
 const nomFeuille = (nom, rang) => (String(nom).replace(/[:\\/?*[\]]/g, ' ').trim().slice(0, 31) || `Feuille ${rang + 1}`);
