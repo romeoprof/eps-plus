@@ -103,6 +103,29 @@ export function retirerMembre(troupe, idMembre) {
   });
 }
 
+/* Nom du groupe : les prénoms des artistes (« Léa M. » → « Léa »). */
+export const nomGroupe = (membres) => membres.map((m) => m.nom.replace(/\s+\S\.?$/, '')).join(', ');
+
+/* Le serveur garde toutes les troupes : une autre tablette peut reprendre le projet d'un groupe. */
+export const listeTroupes = (etat) =>
+  (etat.cirque?.troupes || []).map(({ id, classe, nom, titre, membres, majLe }) => ({ id, classe, nom, titre, artistes: membres.length, majLe }));
+
+export function paquetTroupe(etat, id) {
+  const troupe = (etat.cirque?.troupes || []).find((t) => t.id === id);
+  if (!troupe) return null;
+  const carnets = Object.fromEntries(troupe.membres.filter((m) => etat.cirque.carnets?.[m.id]).map((m) => [m.id, etat.cirque.carnets[m.id]]));
+  return { troupes: [troupe], carnets };
+}
+
+/* Reprise sur cette tablette : même une troupe effacée ici avant revient, la version la plus récente l'emporte. */
+export function reprendreTroupe(etat, paquet) {
+  const id = paquet?.troupes?.[0]?.id;
+  if (!id) return false;
+  if (etat.masques?.troupes) etat.masques.troupes = etat.masques.troupes.filter((x) => x !== id);
+  fusionnerCirque(etat, paquet, { ajoutes: 0, misAJour: 0, dejaPresents: 0 });
+  return true;
+}
+
 /* Listes réglées par l'enseignant, sinon celles d'origine. */
 export const listeCirque = (reglages, cle) => {
   const liste = reglages?.cirque?.[cle];

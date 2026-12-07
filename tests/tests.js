@@ -83,7 +83,10 @@ import {
   carnetVide,
   meilleurNiveau,
   niveauCumul,
+  nomGroupe,
   nouvelleTroupe,
+  paquetTroupe,
+  reprendreTroupe,
   retirerMembre,
   suiviCirque,
   tableauSuivant,
@@ -1017,6 +1020,31 @@ test('Cirque : échange entre tablettes, la version la plus récente l’emporte
   fusionnerResultats(enseignant, JSON.parse(JSON.stringify(paquetResultats(tablette))));
   egal(enseignant.cirque.carnets.neuf.evaluation, '2'); // même élève reconnu, version plus récente
   egal(Object.keys(enseignant.cirque.carnets), ['neuf']);
+});
+
+test('Cirque : un groupe reprend son projet sur une autre tablette', () => {
+  const serveurEtat = etatInitial();
+  const t = nouvelleTroupe({ classe: '5A', nom: 'Groupe 1' }, 100);
+  ajouterMembre(t, { id: 'e1', nom: 'Léa M.', eleveId: 'e1' });
+  ajouterMembre(t, { id: 'e2', nom: 'Jean-Paul D.', eleveId: 'e2' });
+  egal(nomGroupe(t.membres), 'Léa, Jean-Paul');
+  t.titre = 'Sous l’orage';
+  serveurEtat.cirque.troupes.push(t);
+  serveurEtat.cirque.carnets = { e1: { ...carnetVide(), majLe: 50 }, autre: { ...carnetVide(), majLe: 50 } };
+  egal(paquetTroupe(serveurEtat, 'inconnue'), null);
+  const paquet = JSON.parse(JSON.stringify(paquetTroupe(serveurEtat, t.id)));
+  egal(Object.keys(paquet.carnets), ['e1']); // seulement les carnets du groupe
+  /* Tablette qui avait effacé ses données : la troupe revient quand même. */
+  const tablette = etatInitial();
+  tablette.masques = { troupes: [t.id] };
+  egal(reprendreTroupe(tablette, paquet), true);
+  egal(tablette.cirque.troupes[0].titre, 'Sous l’orage');
+  egal(tablette.masques.troupes, []);
+  /* Une version locale plus récente n'est pas écrasée. */
+  tablette.cirque.troupes[0].titre = 'Plus récent';
+  tablette.cirque.troupes[0].majLe = 999;
+  reprendreTroupe(tablette, paquet);
+  egal(tablette.cirque.troupes[0].titre, 'Plus récent');
 });
 
 test('Bilan : cumul de toutes les rencontres d’une équipe', () => {

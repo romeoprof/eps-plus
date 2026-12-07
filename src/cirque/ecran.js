@@ -10,6 +10,7 @@ import { eleveConnecte, estEnseignant, observateur } from '../noyau/espace.js';
 import { declarerActions, demander, notifier, rafraichir, vue } from '../noyau/interface.js';
 import { esc } from '../noyau/outils.js';
 import { masquer } from '../champ4/donnees/masques.js';
+import { envoyerResultats, lireTroupe, listeTroupesServeur, serveur } from '../reseau/serveur.js';
 import { COULEURS_ARTISTES, ETAPES, EVALUATIONS, FAMILLES_CIRQUE, MAX_ARTISTES, MAX_TABLEAUX } from './contenu.js';
 import {
   ajouterMembre,
@@ -18,7 +19,9 @@ import {
   elementVide,
   listeCirque,
   niveauElement,
+  nomGroupe,
   nouvelleTroupe,
+  reprendreTroupe,
   retirerMembre,
   tableauSuivant,
 } from './calculs.js';
@@ -48,6 +51,29 @@ const etape = () => troupe()?.etapes[etapeVue];
 const tableau = () => etape()?.tableaux[Math.min(tableauVu, etape().tableaux.length - 1)];
 const couleur = (t, id) => COULEURS_ARTISTES[Math.max(0, t.membres.findIndex((m) => m.id === id)) % COULEURS_ARTISTES.length];
 const nomMembre = (t, id) => t.membres.find((m) => m.id === id)?.nom || '?';
+
+/* Troupes gardées par le serveur : la liste est relue au plus toutes les 30 s quand l'onglet Troupe s'affiche. */
+let troupesServeur = [];
+let lueLe = 0;
+function chargerTroupesServeur() {
+  if (!serveur.disponible || Date.now() - lueLe < 30000) return;
+  lueLe = Date.now();
+  listeTroupesServeur()
+    .then((liste) => {
+      const nouvelles = liste.some((x) => !troupesServeur.some((y) => y.id === x.id));
+      troupesServeur = liste;
+      const saisie = ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
+      if (nouvelles && vue.ongletCirque === 'troupe' && !saisie) rafraichir();
+    })
+    .catch(() => {});
+}
+
+/* Le nom du groupe suit les prénoms des artistes, tant qu'on ne l'a pas changé à la main. */
+function changerMembres(t, modifier) {
+  const auto = !t.nom || /^Groupe d+$/.test(t.nom) || t.nom === nomGroupe(t.membres);
+  modifier();
+  if (auto && t.membres.length) t.nom = nomGroupe(t.membres);
+}
 
 /* Chaque modification date la troupe et note qui l'a faite (pour l'échange entre tablettes). */
 function noterTroupe(t = troupe()) {
@@ -149,9 +175,21 @@ declarerActions({
     vue.ongletCirque = onglet;
     rafraichir();
   },
-  'cq-troupe-choisir': (_, champ) => {
+  'cq-troupe-choisir': async (_, champ) => {
     arreterAnimation();
-    cirque().troupeCourante = champ.value || null;
+    const id = champ.value || null;
+    /* La version la plus récente du projet, quelle que soit la tablette qui l'a modifiée. */
+    if (id && serveur.disponible) {
+      try {
+        reprendreTroupe(etat, await lireTroupe(id));
+      } catch {
+        if (!cirque().troupes.some((t) => t.id === id)) {
+          rafraichir();
+          return notifier('Serveur injoignable : impossible de récupérer ce groupe pour l’instant.');
+        }
+      }
+    }
+    cirque().troupeCourante = cirque().troupes.some((t) => t.id === id) ? id : null;
     etapeVue = 0;
     tableauVu = 0;
     artisteVu = null;
@@ -200,11 +238,11 @@ declarerActions({
   },
   'cq-membre-eleve': ({ id }) => {
     const t = troupe();
-    if (t.membres.some((m) => m.id === id)) retirerMembre(t, id);
+    if (t.membres.some((m) => m.id === id)) changerMembres(t, () => retirerMembre(t, id));
     else {
       if (t.membres.length >= MAX_ARTISTES) return notifier(`${MAX_ARTISTES} artistes au maximum dans une troupe.`);
       const eleve = etat.eleves.find((e) => e.id === id);
-      ajouterMembre(t, { id, nom: eleve.nom, eleveId: id });
+      changerMembres(t, () => ajouterMembre(t, { id, nom: eleve.nom, eleveId: id }));
     }
     noterTroupe();
     rafraichir();
@@ -215,12 +253,13 @@ declarerActions({
     if (!nom) return notifier("Écris le prénom de l'artiste.");
     const t = troupe();
     if (t.membres.length >= MAX_ARTISTES) return notifier(`${MAX_ARTISTES} artistes au maximum dans une troupe.`);
-    ajouterMembre(t, { id: `libre-${Date.now().toString(36)}`, nom, eleveId: null });
+    changerMembres(t, () => ajouterMembre(t, { id: `libre-${Date.now().toString(36)}`, nom, eleveId: null }));
     noterTroupe();
     rafraichir();
   },
   'cq-membre-retirer': ({ id }) => {
-    retirerMembre(troupe(), id);
+    const t = troupe();
+    changerMembres(t, () => retirerMembre(t, id));
     noterTroupe();
     rafraichir();
   },
@@ -380,12 +419,17 @@ declarerActions({
   },
   'cq-imprimer': () => window.print(),
   /* Tout est déjà enregistré à chaque geste ; ce bouton le confirme au groupe avant de rendre la tablette. */
-  'cq-sauvegarder': () => {
+  'cq-sauvegarder': async () => {
     const t = troupe();
     if (!t) return;
     noterTroupe(t);
     rafraichir();
-    notifier(`Projet « ${t.titre || t.nom} » sauvegardé sur cette tablette ✔`);
+    const envoye = await envoyerResultats();
+    notifier(
+      envoye
+        ? `Projet « ${t.titre || t.nom} » sauvegardé ✔ Le groupe pourra le reprendre sur n'importe quelle tablette.`
+        : `Projet « ${t.titre || t.nom} » sauvegardé sur cette tablette. Serveur injoignable : il partira au retour du Wi-Fi.`,
+    );
   },
 });
 
@@ -422,12 +466,20 @@ function vueTroupe() {
   const c = cirque();
   const t = troupe();
   const classes = [...new Set(etat.eleves.map((e) => e.classe))].sort();
+  chargerTroupesServeur();
+  /* Les troupes de cette tablette et celles du serveur, rangées par classe. */
+  const toutes = [...c.troupes, ...troupesServeur.filter((x) => !c.troupes.some((y) => y.id === x.id))].sort(
+    (a, b) => (a.classe || '').localeCompare(b.classe || '') || (a.nom || '').localeCompare(b.nom || ''),
+  );
+  const groupes = [...new Set(toutes.map((x) => x.classe || ''))];
+  const option = (x) => `<option value="${esc(x.id)}" ${t && x.id === t.id ? 'selected' : ''}>${esc([x.nom, x.titre && `« ${x.titre} »`].filter(Boolean).join(' · '))}</option>`;
   const choix = `<div class="rangee">
       <select data-choix="cq-troupe-choisir" aria-label="Troupe">
-        <option value="">Choisis une troupe…</option>
-        ${c.troupes.map((x) => `<option value="${esc(x.id)}" ${t && x.id === t.id ? 'selected' : ''}>${esc([x.classe, x.nom, x.titre && `« ${x.titre} »`].filter(Boolean).join(' · '))}</option>`).join('')}
+        <option value="">Choisis ton groupe…</option>
+        ${groupes.map((g) => `<optgroup label="${esc(g || 'Sans classe')}">${toutes.filter((x) => (x.classe || '') === g).map(option).join('')}</optgroup>`).join('')}
       </select>
     </div>
+    <p class="aide">${serveur.disponible ? '🖥️ Les groupes enregistrés sur le serveur apparaissent aussi : choisis le tien pour reprendre ton projet, même sur une autre tablette.' : 'Sans le Wi-Fi du serveur, seuls les groupes de cette tablette apparaissent.'}</p>
     <div class="rangee">
       ${classes.length ? `<select id="cq-nouvelle-classe" aria-label="Classe de la nouvelle troupe">${classes.map((x) => `<option ${x === (t?.classe || classeAjout) ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>` : ''}
       <button class="btn" data-action="cq-troupe-nouvelle">＋ Nouvelle troupe</button>
@@ -447,7 +499,7 @@ function vueTroupe() {
   return `<div class="carte"><h2 class="carte-titre">🎪 Les troupes</h2>${choix}</div>
     <div class="carte"><h2 class="carte-titre">👥 Les artistes de la troupe <small>${t.membres.length} / ${MAX_ARTISTES}</small></h2>
       <div class="grille-parametres">
-        <label>Nom de la troupe<input value="${esc(t.nom)}" data-saisie="cq-troupe-nom" autocomplete="off"></label>
+        <label>Nom du groupe <small>(les prénoms, automatiquement)</small><input value="${esc(t.nom)}" data-saisie="cq-troupe-nom" autocomplete="off"></label>
         <label>Titre du spectacle (facultatif)<input value="${esc(t.titre)}" placeholder="ex. Le cirque sous l'orage" data-saisie="cq-titre" autocomplete="off"></label>
       </div>
       <div class="cq-membres">${membres || '<p class="aide">Aucun artiste pour l’instant.</p>'}</div>
@@ -707,5 +759,5 @@ export function vueCirque() {
   if (onglet === 'artiste') return haut + vueArtiste();
   if (onglet === 'bilan') return haut + vueBilanCirque();
   return `${haut}${vueTroupe()}
-    <p class="aide centre">Le projet reste sur cette tablette : à la prochaine séance, le groupe choisit sa troupe dans la liste et reprend là où il s'était arrêté.</p>`;
+    <p class="aide centre">À la fin de la séance, appuie sur « 💾 Sauvegarder le projet » : il part au serveur. À la prochaine séance, sur n'importe quelle tablette, le groupe le choisit dans la liste et reprend là où il s'était arrêté.</p>`;
 }

@@ -166,6 +166,10 @@ export async function publierConfiguration(config) {
 
 export const lireConfiguration = () => appel('config', { jeton: null });
 
+/* Cirque : les troupes gardées par le serveur, et le projet complet d'une troupe. */
+export const listeTroupesServeur = () => appel('troupes', { jeton: null }).then((r) => r.troupes);
+export const lireTroupe = (id) => appel(`troupe?id=${encodeURIComponent(id)}`, { jeton: null });
+
 /* Liste des élèves du serveur (prénom + initiale, classe). Les empreintes de code déjà connues sont gardées. */
 export async function chargerListe() {
   const { eleves } = await appel('eleves', { jeton: null });
