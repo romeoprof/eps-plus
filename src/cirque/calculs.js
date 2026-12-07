@@ -117,6 +117,14 @@ export function paquetTroupe(etat, id) {
   return { troupes: [troupe], carnets };
 }
 
+/* Copie automatique : les troupes du serveur absentes ou plus récentes ici, sauf celles supprimées sur cette tablette. */
+export const troupesARecuperer = (etat, liste) =>
+  liste.filter((x) => {
+    if ((etat.masques?.troupes || []).includes(x.id)) return false;
+    const locale = (etat.cirque?.troupes || []).find((t) => t.id === x.id);
+    return !locale || (x.majLe || 0) > (locale.majLe || 0);
+  });
+
 /* Reprise sur cette tablette : même une troupe effacée ici avant revient, la version la plus récente l'emporte. */
 export function reprendreTroupe(etat, paquet) {
   const id = paquet?.troupes?.[0]?.id;

@@ -88,6 +88,7 @@ import {
   paquetTroupe,
   reprendreTroupe,
   retirerMembre,
+  troupesARecuperer,
   suiviCirque,
   tableauSuivant,
 } from '../src/cirque/calculs.js';
@@ -1045,6 +1046,12 @@ test('Cirque : un groupe reprend son projet sur une autre tablette', () => {
   tablette.cirque.troupes[0].majLe = 999;
   reprendreTroupe(tablette, paquet);
   egal(tablette.cirque.troupes[0].titre, 'Plus récent');
+  /* Copie automatique : seulement le nouveau ou le plus récent, jamais une troupe supprimée ici. */
+  const liste = [{ id: t.id, majLe: 500 }, { id: 'neuve', majLe: 1 }, { id: 'effacee', majLe: 1 }, ];
+  tablette.masques.troupes = ['effacee'];
+  egal(troupesARecuperer(tablette, liste).map((x) => x.id), ['neuve']);
+  tablette.cirque.troupes[0].majLe = 400;
+  egal(troupesARecuperer(tablette, liste).map((x) => x.id), [t.id, 'neuve']);
 });
 
 test('Bilan : cumul de toutes les rencontres d’une équipe', () => {

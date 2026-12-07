@@ -479,7 +479,7 @@ function vueTroupe() {
         ${groupes.map((g) => `<optgroup label="${esc(g || 'Sans classe')}">${toutes.filter((x) => (x.classe || '') === g).map(option).join('')}</optgroup>`).join('')}
       </select>
     </div>
-    <p class="aide">${serveur.disponible ? '🖥️ Les groupes enregistrés sur le serveur apparaissent aussi : choisis le tien pour reprendre ton projet, même sur une autre tablette.' : 'Sans le Wi-Fi du serveur, seuls les groupes de cette tablette apparaissent.'}</p>
+    <p class="aide">${serveur.disponible ? '🖥️ Les groupes enregistrés sur le serveur apparaissent aussi : choisis le tien pour reprendre ton projet, même sur une autre tablette.' : 'Sans Wi-Fi : la tablette montre les groupes copiés la dernière fois qu’elle a vu le serveur.'}</p>
     <div class="rangee">
       ${classes.length ? `<select id="cq-nouvelle-classe" aria-label="Classe de la nouvelle troupe">${classes.map((x) => `<option ${x === (t?.classe || classeAjout) ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>` : ''}
       <button class="btn" data-action="cq-troupe-nouvelle">＋ Nouvelle troupe</button>
@@ -759,5 +759,5 @@ export function vueCirque() {
   if (onglet === 'artiste') return haut + vueArtiste();
   if (onglet === 'bilan') return haut + vueBilanCirque();
   return `${haut}${vueTroupe()}
-    <p class="aide centre">À la fin de la séance, appuie sur « 💾 Sauvegarder le projet » : il part au serveur. À la prochaine séance, sur n'importe quelle tablette, le groupe le choisit dans la liste et reprend là où il s'était arrêté.</p>`;
+    <p class="aide centre">À la fin de la séance, appuie sur « 💾 Sauvegarder le projet » : il part au serveur dès que la tablette retrouve son Wi-Fi. Chaque tablette qui voit le serveur copie tous les groupes : à la séance suivante, même sans Wi-Fi, le groupe choisit le sien sur n'importe quelle tablette. Il faut donc que les tablettes passent une minute sur le Wi-Fi du serveur, application ouverte, entre deux séances.</p>`;
 }
