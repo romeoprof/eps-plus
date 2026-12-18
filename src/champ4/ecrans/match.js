@@ -7,7 +7,8 @@ import { compte, coupPossible, libelleDe, score, tempsEcoule } from '../calculs/
 import { contratDuMatch, membresDuCote } from '../calculs/progression.js';
 import { projetPrecedent } from '../calculs/suivi.js';
 import { nouveauMatch } from '../donnees/modele.js';
-import { criteresDuMatch, equipesActives, ficheApsa, matchCourant, nomCote, projetsApsa } from '../reglages.js';
+import { criteresDuMatch, decoupageDu, equipesActives, ficheApsa, matchCourant, nomCote, projetsApsa } from '../reglages.js';
+import { estCible, NIVEAUX_ZONES, zonesParCote } from '../contenu/terrains.js';
 import { terrain } from './terrain.js';
 
 let zoneChoisie = null;
@@ -86,7 +87,8 @@ declarerActions({
     const m = matchCourant();
     if (!m || m.termine) return;
     const critere = criteresDuMatch(m).find((c) => c.cle === cle);
-    if (!coupPossible(zoneChoisie, Number(equipe), critere?.points ?? 0)) {
+    const d = decoupageDu(m);
+    if (!coupPossible(zoneChoisie, Number(equipe), critere?.points ?? 0, zonesParCote(d))) {
       return notifier('Ce coup ne correspond pas à la zone touchée.');
     }
     if (!m.evenements.length) {
@@ -95,8 +97,11 @@ declarerActions({
       panneauOuvert = false; // le terrain reprend sa place dès le premier point
     }
     if (!m.criteres) m.criteres = criteresDuMatch(m).map((c) => ({ ...c }));
+    if (!m.decoupage && APSA[m.apsa].terrain) m.decoupage = d;
     const evenement = { equipe: Number(equipe), critere: cle, t: Math.round(tempsEcoule(m) * 10) / 10 };
     if (zoneChoisie != null) evenement.zone = zoneChoisie;
+    /* Point gagnant dans une zone cible : il vaut la valeur choisie, gardée dans l'événement. */
+    if (zoneChoisie != null && d.points && critere?.points > 0 && estCible(d, zoneChoisie)) evenement.pts = d.valeur;
     zoneChoisie = null;
     m.evenements.push(evenement);
     retourAction(m, evenement.equipe, cle);
@@ -139,6 +144,12 @@ declarerActions({
   },
   'match-panneau': () => {
     panneauOuvert = !panneauOuvert;
+    rafraichir();
+  },
+  'match-niveau': (_, champ) => {
+    const m = matchCourant();
+    m.decoupage = { ...decoupageDu(m), largeur: Number(champ.value) };
+    sauver();
     rafraichir();
   },
   'match-zone': ({ zone }) => {
@@ -235,7 +246,7 @@ function colonneEquipe(m, cote) {
     .map((c) => {
       const couleur = c.points > 0 ? 'vert' : c.points < 0 ? 'rouge' : c.cle === 'perte' || c.cle === 'faute' ? 'orange' : '';
       const contrat = contrats.includes(c.cle);
-      const inactif = m.termine || !coupPossible(zone, cote, c.points);
+      const inactif = m.termine || !coupPossible(zone, cote, c.points, zonesParCote(decoupageDu(m)));
       return `<button class="critere ${couleur} ${contrat ? 'contrat' : ''}" ${inactif ? 'disabled' : ''} data-action="match-marquer" data-equipe="${cote}" data-cle="${esc(c.cle)}">
         <span>${contrat ? '⭐ ' : ''}${esc(c.libelle)}</span><b>${compte(m, cote, c.cle)}</b></button>`;
     })
@@ -280,12 +291,27 @@ function choixObservateur(m, cote) {
 }
 
 function terrainZones(m) {
-  const cellule = (z) =>
-    `<button class="zone ${zoneChoisie === z ? 'choisie' : ''}" data-action="match-zone" data-zone="${z}" aria-label="Zone ${z + 1}">${zoneChoisie === z ? '●' : ''}</button>`;
+  const d = decoupageDu(m);
+  const cellule = (z) => {
+    const cible = d.points && estCible(d, z);
+    const texte = zoneChoisie === z ? '●' : cible ? `${d.valeur} pts` : '';
+    return `<button class="zone ${cible ? 'cible' : ''} ${zoneChoisie === z ? 'choisie' : ''}" data-action="match-zone" data-zone="${z}" aria-label="Zone ${z + 1}${cible ? `, cible à ${d.valeur} points` : ''}">${texte}</button>`;
+  };
+  const camp = zoneChoisie < zonesParCote(d) ? 0 : 1;
   const aide = zoneChoisie == null
-    ? 'Touche la zone (facultatif), puis le critère.'
-    : `Zone côté ${esc(nomCote(m, zoneChoisie < 9 ? 0 : 1))} : seul ${esc(nomCote(m, zoneChoisie < 9 ? 1 : 0))} peut y marquer. Retouche la zone pour l'enlever.`;
-  return `<div class="plateau-terrain">${terrain(m, cellule)}<p class="aide centre">${aide}</p></div>`;
+    ? `Touche la zone (facultatif), puis le critère.${d.points ? ` Un point gagnant dans une zone cible vaut ${d.valeur} points.` : ''}`
+    : `Zone côté ${esc(nomCote(m, camp))} : seul ${esc(nomCote(m, 1 - camp))} peut y marquer. Retouche la zone pour l'enlever.`;
+  return `<div class="plateau-terrain">${terrain(m, cellule)}<p class="aide centre">${aide}</p>${choixNiveau(m, d)}</div>`;
+}
+
+/* Différenciation : chaque terrain peut changer la largeur des cibles, même en cours de match. */
+function choixNiveau(m, d) {
+  if (d.forme === 'carres' && d.nombre < 3) return '';
+  const niveaux = NIVEAUX_ZONES.some((n) => n.largeur === d.largeur) ? NIVEAUX_ZONES : [...NIVEAUX_ZONES, { nom: 'Réglage de l\'enseignant', largeur: d.largeur }];
+  return `<label class="niveau-zones">🎯 Cibles
+    <select data-choix="match-niveau" aria-label="Largeur des zones cibles">${niveaux
+      .map((n) => `<option value="${n.largeur}" ${n.largeur === d.largeur ? 'selected' : ''}>${esc(n.nom)} (${Math.round(n.largeur)} %)</option>`)
+      .join('')}</select></label>`;
 }
 
 /* Badminton et tennis de table : le terrain au centre, chaque joueur de son côté. */
