@@ -683,7 +683,7 @@ tr.negatif td:first-child { color: var(--rouge); font-weight: 700; }
 .terrain-nom { position: absolute; top: 3px; max-width: 46%; color: #fff; font-size: .8rem; font-weight: 800; text-shadow: 0 1px 3px #000; pointer-events: none; z-index: 1; }
 .terrain-nom.gauche { left: 8px; }
 .terrain-nom.droite { right: 8px; text-align: right; }
-.terrain-zones { position: absolute; display: grid; grid-auto-flow: column; grid-template-columns: repeat(6, 1fr); grid-template-rows: repeat(3, 1fr); }
+.terrain-zones { position: absolute; display: grid; grid-auto-flow: column; }
 .zone, .zone-impact {
   display: flex;
   align-items: center;
@@ -1181,3 +1181,9 @@ body.sombre .titre-famille.ardoise, body.sombre .tuile-apsa.ardoise { --couleur:
   .mt-ligne { grid-template-columns: 1fr auto; }
   .mt-ligne-temps { grid-column: 1 / -1; order: -1; }
 }
+/* Zones cibles du terrain (badminton, tennis de table) */
+.zone.cible { overflow: hidden; background: rgba(255, 255, 255, .18); font-size: .7rem; white-space: nowrap; }
+.zone.cible.choisie { background: rgba(255, 200, 0, .65); }
+.niveau-zones { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 6px; font-weight: 700; }
+.niveau-zones select { max-width: 260px; }
+.apercu-zones { max-width: 420px; margin: 10px auto 0; }

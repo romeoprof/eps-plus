@@ -6,7 +6,8 @@ import { coupPossible, possesseur, score, tempsDePossession } from '../src/champ
 import { bonusContrat, contratDuMatch, elevesSuivis, observateurDuCote, observateursDuMatch, suiviEleve } from '../src/champ4/calculs/progression.js';
 import { creerFichierResultats, fusionnerResultats, lireFichierResultats, paquetResultats } from '../src/champ4/donnees/fusion.js';
 import { indicateurs } from '../src/champ4/calculs/stats.js';
-import { projetPrecedent } from '../src/champ4/calculs/suivi.js';
+import { profilJoueur, projetPrecedent } from '../src/champ4/calculs/suivi.js';
+import { estCible, grille, nomZone, zonesParCote } from '../src/champ4/contenu/terrains.js';
 import { lignesCsv, lireElevesProteges } from '../src/champ4/donnees/export.js';
 import { activitesDisponibles, feuillesCompletes } from '../src/champ4/donnees/classeur-complet.js';
 import { chiffrer } from '../src/noyau/chiffrement.js';
@@ -136,6 +137,27 @@ function match(apsa, evenements, autres = {}) {
   return Object.assign(m, autres);
 }
 const valeur = (m, libelle) => indicateurs(m).find((l) => l[0] === libelle);
+
+test('Zones : couloirs, carrés, cibles du bord et points de zone', () => {
+  const couloirs = { forme: 'couloirs', nombre: 3, sens: 'cote', largeur: 20, points: true, valeur: 3 };
+  egal(grille(couloirs), { profondeur: [100], travers: [20, 60, 20] });
+  egal([0, 1, 2, 3, 4, 5].map((z) => estCible(couloirs, z)), [true, false, true, true, false, true]);
+  egal(nomZone(couloirs, 2), 'couloir droite');
+  egal(grille({ ...couloirs, nombre: 5, largeur: 45 }).travers[0], 38); // le milieu garde 8 % par couloir
+  const carres = { forme: 'carres', nombre: 4, largeur: 30 };
+  egal(zonesParCote(carres), 16);
+  egal([0, 3, 5, 12, 15, 16].map((z) => estCible(carres, z)), [true, true, false, true, true, true]);
+  egal(coupPossible(16, 0, 1, 16), true); // zone 16 : camp B, seul A peut y marquer
+  egal(coupPossible(16, 1, 1, 16), false);
+  /* Un ancien match sans découpage garde ses noms de zones 3 × 3. */
+  const ancien = match('Badminton', [[0, 'gag', 1]]);
+  ancien.evenements[0].zone = 9;
+  egal(profilJoueur([[ancien, 0]]).zone, 'filet gauche');
+  /* Le point dans une cible vaut sa valeur, gardée dans l'événement. */
+  const m = match('Badminton', [[0, 'gag', 1], [0, 'gag', 2], [1, 'fil', 3]], { decoupage: couloirs });
+  m.evenements[0].pts = 3;
+  egal(score(m, 0), 5); // 3 (cible) + 1 + 1 (faute de B)
+});
 
 test('Handball : un but donne 1 point à la bonne équipe', () => {
   const m = match('Handball', [[0, 'but'], [0, 'but'], [1, 'but']]);

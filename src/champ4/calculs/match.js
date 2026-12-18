@@ -6,12 +6,12 @@ const critereDe = (match, cle) => (match.criteres || []).find((c) => c.cle === c
 export const pointsDe = (match, cle) => critereDe(match, cle)?.points ?? 0;
 export const libelleDe = (match, cle) => critereDe(match, cle)?.libelle ?? cle;
 
-/* Cohérence zone / critère (zones 0 à 8 : côté A, zones 9 à 17 : côté B).
+/* Cohérence zone / critère (zones 0 à parCote − 1 : côté A, les suivantes : côté B).
    Un coup qui marque arrive dans le camp adverse ; une faute ne se note pas sur une zone. */
-export function coupPossible(zone, cote, points) {
+export function coupPossible(zone, cote, points, parCote = 9) {
   if (zone == null || points === 0) return true;
   if (points < 0) return false;
-  const campDeLaZone = zone < 9 ? 0 : 1;
+  const campDeLaZone = zone < parCote ? 0 : 1;
   return campDeLaZone !== cote;
 }
 
@@ -20,7 +20,7 @@ export const compte = (match, equipe, cle) =>
 
 export function score(match, equipe) {
   return match.evenements.reduce((total, e) => {
-    const points = pointsDe(match, e.critere);
+    const points = e.pts ?? pointsDe(match, e.critere); // pts : point gagnant dans une zone cible
     if (points > 0 && e.equipe === equipe) return total + points;
     if (points < 0 && e.equipe !== equipe) return total - points;
     return total;

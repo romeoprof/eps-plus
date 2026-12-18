@@ -2,7 +2,7 @@ import { etat, remplacerEtat, sauver } from '../../noyau/etat.js';
 import { declarerActions, demander, notifier, rafraichir } from '../../noyau/interface.js';
 import { esc, lireNombre } from '../../noyau/outils.js';
 import { APSA, NIVEAUX_FICHE, NIVEAUX_PROJET, REPERES } from '../contenu/apsa.js';
-import { nomZone, TERRAINS } from '../contenu/terrains.js';
+import { TERRAINS } from '../contenu/terrains.js';
 import { score } from '../calculs/match.js';
 import { cumulEquipe, indicateurs, rencontresObservees } from '../calculs/stats.js';
 import { profilJoueur, rencontresParEquipe } from '../calculs/suivi.js';
@@ -149,7 +149,7 @@ function carteProgression() {
       const details = [
         'Points gagnés par rencontre',
         profil.coup && `Coup préféré : ${esc(profil.coup.libelle)} (${profil.coup.nombre})`,
-        profil.zone != null && `Zone visée : ${nomZone(profil.zone)}`,
+        profil.zone != null && `Zone visée : ${esc(profil.zone)}`,
         profil.faute && `Faute fréquente : ${esc(profil.faute.libelle)} (${profil.faute.nombre})`,
       ]
         .filter(Boolean)

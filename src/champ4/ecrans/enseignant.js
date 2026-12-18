@@ -4,7 +4,9 @@ import { empreinte, esc, uid } from '../../noyau/outils.js';
 import { APSA } from '../contenu/apsa.js';
 import { exporterElevesProteges } from '../donnees/export.js';
 import { effacerDonneesJeu, identifiantEleve, importerEleves, prenomInitiale } from '../donnees/operations.js';
-import { aUnDefautChoisi, contratsApsa, criteresApsa, listeEditable } from '../reglages.js';
+import { aUnDefautChoisi, contratsApsa, criteresApsa, decoupageApsa, listeEditable } from '../reglages.js';
+import { estCible, largeurMax, NIVEAUX_ZONES } from '../contenu/terrains.js';
+import { terrain } from './terrain.js';
 import { vueReglagesDemifond } from '../../demifond/ecrans/reglages.js';
 import { vueReglagesCirque } from '../../cirque/reglages.js';
 import { blocImportEleves } from './import-eleves.js';
@@ -130,6 +132,14 @@ declarerActions({
   'ens-fiche-active': (_, champ) => {
     etat.reglages.ficheObservateurs = champ.checked;
     sauver();
+  },
+  'ens-zones': ({ apsa, cle }, champ) => {
+    const valeur = champ.type === 'checkbox' ? champ.checked : ['forme', 'sens'].includes(cle) ? champ.value : Number(champ.value);
+    const zones = { ...etat.reglages.zones?.[apsa], [cle]: valeur };
+    if (cle === 'forme') zones.nombre = 3; // chaque forme repart sur 3 zones
+    etat.reglages.zones = { ...etat.reglages.zones, [apsa]: zones };
+    sauver();
+    rafraichir();
   },
   'ens-conseil': (_, champ) => {
     etat.reglages.conseil = champ.checked;
@@ -385,6 +395,35 @@ function carteContratsEnseignant(apsa, a) {
   </div>`;
 }
 
+/* Découpage du terrain en zones : forme, nombre, largeur des cibles (niveaux) et points. */
+function carteZones(apsa, a) {
+  const d = decoupageApsa(apsa);
+  const choix = (cle, options, actuel) =>
+    `<select data-choix="ens-zones" data-apsa="${a}" data-cle="${cle}">${options
+      .map(([v, nom]) => `<option value="${v}" ${String(v) === String(actuel) ? 'selected' : ''}>${nom}</option>`)
+      .join('')}</select>`;
+  const nombres = d.forme === 'carres' ? [[2, '2 × 2 (4 zones)'], [3, '3 × 3 (9 zones)'], [4, '4 × 4 (16 zones)']] : [[3, '3 couloirs'], [4, '4 couloirs'], [5, '5 couloirs']];
+  const nombre = nombres.some(([v]) => v === d.nombre) ? d.nombre : 3;
+  const avecLargeur = !(d.forme === 'carres' && nombre < 3);
+  const max = largeurMax(nombre);
+  const largeur = Math.min(d.largeur, max);
+  const niveau = NIVEAUX_ZONES.find((n) => n.largeur === d.largeur);
+  const apercu = terrain({ apsa, a: null, evenements: [], decoupage: { ...d, nombre } }, (z, dz) =>
+    `<div class="zone ${estCible(dz, z) ? 'cible' : ''}">${dz.points && estCible(dz, z) ? `${dz.valeur} pts` : ''}</div>`);
+  return `<div class="carte"><h2 class="carte-titre">🎯 Zones du terrain <small>${a}</small></h2>
+    <p class="aide">Les zones du bord sont les cibles : les couloirs extérieurs, ou les 4 coins en carrés. Plus elles sont étroites, plus le niveau est difficile. Sur l'écran du match, chaque terrain peut changer de niveau. Les changements s'appliquent aux prochains matchs.</p>
+    <div class="rangee sans-marge"><label class="etire">Forme des zones</label>${choix('forme', [['couloirs', 'Couloirs'], ['carres', 'Zones carrées']], d.forme)}</div>
+    ${d.forme === 'couloirs' ? `<div class="rangee marge-haut sans-marge"><label class="etire">Sens des couloirs</label>${choix('sens', [['cote', 'Gauche / droite (le long des côtés)'], ['profondeur', 'Avant / fond (parallèles au filet)']], d.sens)}</div>` : ''}
+    <div class="rangee marge-haut sans-marge"><label class="etire">Nombre de zones par demi-terrain</label>${choix('nombre', nombres, nombre)}</div>
+    ${avecLargeur ? `<div class="rangee marge-haut sans-marge"><label class="etire">Niveau (largeur des cibles)</label>${choix('largeur', [...NIVEAUX_ZONES.map((n) => [n.largeur, `${n.nom} (${Math.min(n.largeur, max)} %)`]), ...(niveau ? [] : [[d.largeur, `Personnalisé (${Math.round(largeur)} %)`]])], d.largeur)}</div>
+    <div class="rangee marge-haut sans-marge"><label class="etire" for="largeur-zones">Largeur de chaque cible : ${Math.round(largeur)} % du demi-terrain</label>
+      <input id="largeur-zones" type="range" min="8" max="${max}" step="1" value="${Math.round(largeur)}" data-choix="ens-zones" data-apsa="${a}" data-cle="largeur"></div>` : ''}
+    <label class="case marge-haut"><input type="checkbox" ${d.points ? 'checked' : ''} data-choix="ens-zones" data-apsa="${a}" data-cle="points">Les zones cibles rapportent des points</label>
+    ${d.points ? `<div class="rangee marge-haut sans-marge"><label class="etire">Un point gagnant dans une cible vaut</label>${choix('valeur', [2, 3, 4, 5].map((v) => [v, `${v} points`]), d.valeur)}</div>` : ''}
+    <div class="apercu-zones">${apercu}</div>
+  </div>`;
+}
+
 function carteListe(type, titre, description, apsa, a) {
   const reperes = `data-type="${type}" data-apsa="${a}"`;
   const lignes = listeEditable(type, apsa)
@@ -563,7 +602,7 @@ function vueObservables() {
         : apsa === CIRQUE
           ? vueReglagesCirque()
           : `${carteCriteres(apsa, a)}
-           ${APSA[apsa].terrain ? carteContratsEnseignant(apsa, a) : ''}
+           ${APSA[apsa].terrain ? carteZones(apsa, a) + carteContratsEnseignant(apsa, a) : ''}
            <div class="grille-reglages">
              ${carteListe('fiche', "📋 Fiche d'observation", "Critère de la fiche d'observation", apsa, a)}
              ${carteListe('projets', '🎯 Projets de jeu proposés', 'Projet de jeu', apsa, a)}

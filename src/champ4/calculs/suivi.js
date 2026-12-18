@@ -1,4 +1,5 @@
 import { libelleDe, pointsDe, score } from './match.js';
+import { decoupageNote, nomZone } from '../contenu/terrains.js';
 
 const cote = (match, idEquipe) => (match.a === idEquipe ? 0 : 1);
 
@@ -49,7 +50,10 @@ export function profilJoueur(rencontres) {
         const points = pointsDe(m, e.critere);
         if (points > 0) coups[e.critere] = (coups[e.critere] || 0) + 1;
         if (points < 0) fautes[e.critere] = (fautes[e.critere] || 0) + 1;
-        if (e.zone != null) zones[e.zone] = (zones[e.zone] || 0) + 1;
+        if (e.zone != null) {
+          const nom = nomZone(decoupageNote(m), e.zone); // par nom : les découpages changent d'un match à l'autre
+          zones[nom] = (zones[nom] || 0) + 1;
+        }
       });
     const pour = score(m, equipe);
     const contre = score(m, 1 - equipe);
@@ -62,6 +66,6 @@ export function profilJoueur(rencontres) {
     parts,
     coup: coup ? { libelle: libelleDe(exemple, coup), nombre: coups[coup] } : null,
     faute: faute ? { libelle: libelleDe(exemple, faute), nombre: fautes[faute] } : null,
-    zone: zone != null ? Number(zone) : null,
+    zone: zone ?? null,
   };
 }

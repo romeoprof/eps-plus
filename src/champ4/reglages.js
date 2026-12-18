@@ -1,6 +1,7 @@
 /* Valeurs en vigueur : réglages de l'enseignant s'ils existent, sinon contenu par défaut. */
 import { etat } from '../noyau/etat.js';
 import { APSA } from './contenu/apsa.js';
+import { DECOUPAGE_DEFAUT, decoupageNote } from './contenu/terrains.js';
 
 /* Priorité : réglage en cours, puis défaut choisi par l'enseignant, puis contenu d'origine. */
 const defautChoisi = (type, apsa) => etat.reglages.defauts?.[type]?.[apsa];
@@ -33,3 +34,8 @@ export const matchCourant = () => etat.matchs.find((m) => m.id === etat.matchCou
 
 /* Nom de l'équipe A (côté 0) ou B (côté 1) d'un match. */
 export const nomCote = (match, cote) => nomEquipe(cote ? match.b : match.a);
+
+/* Zones du terrain : réglage de l'enseignant pour l'APSA ; un match garde le sien dès son premier point. */
+export const decoupageApsa = (apsa) => ({ ...DECOUPAGE_DEFAUT, ...etat.reglages.zones?.[apsa] });
+export const decoupageDu = (match) =>
+  match.decoupage || (match.evenements.length ? decoupageNote(match) : decoupageApsa(match.apsa));
