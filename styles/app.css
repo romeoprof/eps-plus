@@ -225,6 +225,7 @@ button.grande-carte:hover { transform: translateY(-4px); box-shadow: 0 8px 20px 
   color: var(--texte);
   font: inherit;
   font-weight: 900;
+  text-decoration: none;
   cursor: pointer;
 }
 .tuile-apsa.violet { --couleur: var(--violet); --teinte: var(--teinte-violet); }
